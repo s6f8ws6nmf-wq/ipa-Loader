@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 
 final class Engine: ObservableObject {
+    static let shared = Engine()
     @Published var config: Config { didSet { Store.save(config) } }
     @Published var log: [String] = []
     @Published var running = false

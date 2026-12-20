@@ -1,23 +1,124 @@
 import SwiftUI
+import Combine
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    let engine = Engine.shared
+    var statusItem: NSStatusItem!
+    var window: NSWindow?
+    var statusLine: NSMenuItem!
+    var runItem: NSMenuItem!
+    var activity: NSObjectProtocol?
+    var cancellables = Set<AnyCancellable>()
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Beží na pozadí: bez ikony v Docku, len v hornej lište
+        NSApp.setActivationPolicy(.accessory)
+        // Zabráni App Nap, aby plánovač bežal aj na pozadí
+        activity = ProcessInfo.processInfo.beginActivity(
+            options: [.background, .suddenTerminationDisabled, .automaticTerminationDisabled],
+            reason: "IPA Loader plánovač")
+
+        // Spúšťanie pri štarte Macu je predvolene zapnuté
+        if !engine.config.loginItemConfigured {
+            engine.config.launchAtLogin = true
+            engine.config.loginItemConfigured = true
+        }
+        LoginItem.set(enabled: engine.config.launchAtLogin)
+
+        setupStatusItem()
+
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            // po prebudení Macu chvíľu počkaj na sieť
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { self?.engine.checkDue() }
+        }
+
+        engine.start()
+
+        // Okno ukáž len pri ručnom spustení alebo pri prvom nastavení
+        let background = CommandLine.arguments.contains("--background")
+        if !background || (engine.config.sources.isEmpty && engine.config.devices.isEmpty) {
+            showWindow()
+        }
+
+        engine.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in
+            DispatchQueue.main.async { self?.refreshMenu() }
+        }.store(in: &cancellables)
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { for w in NSApp.windows { w.makeKeyAndOrderFront(nil) } }
-        return true
+        showWindow(); return true
+    }
+
+    // MARK: horná lišta
+
+    func setupStatusItem() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        if let button = statusItem.button {
+            if let img = NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: "IPA Loader") {
+                img.isTemplate = true
+                button.image = img
+            } else {
+                button.title = "IPA"
+            }
+        }
+        let menu = NSMenu()
+        statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        statusLine.isEnabled = false
+        menu.addItem(statusLine)
+        menu.addItem(.separator())
+        runItem = NSMenuItem(title: "Obnoviť teraz", action: #selector(runNow), keyEquivalent: "r")
+        runItem.target = self
+        menu.addItem(runItem)
+        let open = NSMenuItem(title: "Otvoriť IPA Loader…", action: #selector(openWindow), keyEquivalent: "o")
+        open.target = self
+        menu.addItem(open)
+        menu.addItem(.separator())
+        let quit = NSMenuItem(title: "Ukončiť", action: #selector(quitApp), keyEquivalent: "q")
+        quit.target = self
+        menu.addItem(quit)
+        statusItem.menu = menu
+        refreshMenu()
+    }
+
+    func refreshMenu() {
+        let df = DateFormatter(); df.dateStyle = .short; df.timeStyle = .short
+        if engine.running {
+            statusLine.title = engine.progress.isEmpty ? "Beží obnova…" : engine.progress
+        } else if let last = engine.config.lastSuccess {
+            statusLine.title = "Posledná obnova: " + df.string(from: last)
+        } else {
+            statusLine.title = "Zatiaľ bez obnovy"
+        }
+        runItem.isEnabled = !engine.running
+    }
+
+    @objc func runNow() { engine.run(force: true) }
+    @objc func openWindow() { showWindow() }
+    @objc func quitApp() { NSApp.terminate(nil) }
+
+    func showWindow() {
+        if window == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 560),
+                             styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                             backing: .buffered, defer: false)
+            w.title = "IPA Loader"
+            w.isReleasedWhenClosed = false
+            w.minSize = NSSize(width: 760, height: 520)
+            w.contentView = NSHostingView(rootView: ContentView().environmentObject(engine))
+            w.center()
+            window = w
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
     }
 }
 
 struct IPALoaderApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
-    @StateObject private var engine = Engine()
 
     var body: some Scene {
-        WindowGroup {
-            ContentView()
-                .environmentObject(engine)
-                .frame(minWidth: 760, minHeight: 520)
-                .onAppear { engine.start() }
-        }
+        Settings { EmptyView() }
     }
 }

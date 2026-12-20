@@ -171,7 +171,7 @@ struct SettingsView: View {
                 }
                 Text("Aplikácie sa preinštalujú vždy po uplynutí intervalu, aj keď nevyšiel nový build.")
                     .font(.caption).foregroundColor(.secondary)
-                Toggle("Spúšťať aplikáciu pri prihlásení", isOn: Binding(
+                Toggle("Spúšťať aplikáciu pri štarte Macu", isOn: Binding(
                     get: { engine.config.launchAtLogin },
                     set: { engine.config.launchAtLogin = $0; LoginItem.set(enabled: $0) }
                 ))

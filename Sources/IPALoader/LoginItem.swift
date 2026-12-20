@@ -12,7 +12,8 @@ enum LoginItem {
             let exe = Bundle.main.executablePath ?? ""
             let plist: [String: Any] = [
                 "Label": label,
-                "ProgramArguments": [exe],
+                "ProgramArguments": [exe, "--background"],
+                "ProcessType": "Interactive",
                 "RunAtLoad": true
             ]
             try? FileManager.default.createDirectory(at: plistURL.deletingLastPathComponent(), withIntermediateDirectories: true)

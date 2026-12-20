@@ -43,12 +43,30 @@ struct Device: Codable, Identifiable, Hashable {
 }
 
 struct Config: Codable {
+    init() {}
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sources = try c.decodeIfPresent([SourceLink].self, forKey: .sources) ?? sources
+        devices = try c.decodeIfPresent([Device].self, forKey: .devices) ?? devices
+        interval = try c.decodeIfPresent(RefreshInterval.self, forKey: .interval) ?? interval
+        githubToken = try c.decodeIfPresent(String.self, forKey: .githubToken) ?? githubToken
+        lastSuccess = try c.decodeIfPresent(Date.self, forKey: .lastSuccess)
+        launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? launchAtLogin
+        loginItemConfigured = try c.decodeIfPresent(Bool.self, forKey: .loginItemConfigured) ?? loginItemConfigured
+        iphoneInstallCommand = try c.decodeIfPresent(String.self, forKey: .iphoneInstallCommand) ?? iphoneInstallCommand
+        appleTVInstallCommand = try c.decodeIfPresent(String.self, forKey: .appleTVInstallCommand) ?? appleTVInstallCommand
+        signCommand = try c.decodeIfPresent(String.self, forKey: .signCommand) ?? signCommand
+        iphoneDiscoverCommand = try c.decodeIfPresent(String.self, forKey: .iphoneDiscoverCommand) ?? iphoneDiscoverCommand
+        appleTVDiscoverCommand = try c.decodeIfPresent(String.self, forKey: .appleTVDiscoverCommand) ?? appleTVDiscoverCommand
+    }
     var sources: [SourceLink] = []
     var devices: [Device] = []
     var interval: RefreshInterval = .weekly
     var githubToken: String = ""
     var lastSuccess: Date?
-    var launchAtLogin: Bool = false
+    var launchAtLogin: Bool = true
+    var loginItemConfigured: Bool = false
     /// {udid} {ipa} {name}
     var iphoneInstallCommand: String = "ideviceinstaller -u {udid} -n -i {ipa}"
     var appleTVInstallCommand: String = "pymobiledevice3 apps install --udid {udid} {ipa}"
