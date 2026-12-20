@@ -13,6 +13,8 @@ final class SettingsTab: NSObject, NSTextFieldDelegate {
     private var updateNowButton: NSButton!
     private var checkButton: NSButton!
     let appleIDField = UI.field("Apple ID e-mail")
+    let accountStatus = UI.label("", size: 12)
+    private var accountTimer: Timer?
     private var loginButton: NSButton!
     private var logoutButton: NSButton!
 
@@ -64,6 +66,9 @@ final class SettingsTab: NSObject, NSTextFieldDelegate {
         loginButton = UI.button("Prihlásiť (otvorí Terminál)", self, #selector(loginAppleID))
         logoutButton = UI.button("Odhlásiť", self, #selector(logoutAppleID))
         let appleRow = UI.row([appleIDField, loginButton, logoutButton])
+        if let e = AppleAccount.signedInEmail { appleIDField.stringValue = e }
+        // stav prihlásenia sa priebežne obnovuje (prihlásenie prebieha v Termináli)
+        accountTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.refreshAccount() }
 
         // Rozšírené
         var advanced: [NSView] = []
@@ -90,7 +95,7 @@ final class SettingsTab: NSObject, NSTextFieldDelegate {
             autoUpdateBox, updateRow,
             separator(),
             UI.label("Podpisovanie cez Apple ID", bold: true),
-            signerInfo, appleRow,
+            signerInfo, accountStatus, appleRow,
             separator(),
             UI.label("Rozšírené", bold: true)
         ]
@@ -163,7 +168,26 @@ final class SettingsTab: NSObject, NSTextFieldDelegate {
     }
 
     @objc func logoutAppleID() {
-        DispatchQueue.global().async { _ = Shell.run("plumesign account logout", timeout: 30) }
+        DispatchQueue.global().async {
+            _ = Shell.run("plumesign account logout", timeout: 30)
+            DispatchQueue.main.async { self.refreshAccount() }
+        }
+    }
+
+    private var lastAccount: String?? = .none
+    func refreshAccount() {
+        let e = AppleAccount.signedInEmail
+        if case .some(let prev) = lastAccount, prev == e { return }
+        lastAccount = .some(e)
+        if let e = e {
+            accountStatus.stringValue = "✓ Prihlásený ako \(e) – prihlásenie je uložené, netreba ho opakovať."
+            accountStatus.textColor = .systemGreen
+            if appleIDField.stringValue.isEmpty { appleIDField.stringValue = e }
+        } else {
+            accountStatus.stringValue = "Nie si prihlásený. Zadaj Apple ID e-mail a klikni Prihlásiť."
+            accountStatus.textColor = .secondaryLabelColor
+        }
+        logoutButton.isEnabled = Shell.bundledSigner && e != nil
     }
 
     @objc func openGitHub() {
@@ -187,6 +211,7 @@ final class SettingsTab: NSObject, NSTextFieldDelegate {
         updateNowButton.isEnabled = !updater.busy
         checkButton.isEnabled = !updater.busy
         loginButton.isEnabled = Shell.bundledSigner
-        logoutButton.isEnabled = Shell.bundledSigner
+        lastAccount = .none
+        refreshAccount()
     }
 }
