@@ -17,7 +17,7 @@ final class SettingsTab: NSObject, NSTextFieldDelegate {
     private var logoutButton: NSButton!
 
     private let textSettings: [(title: String, key: WritableKeyPath<Config, String>)] = [
-        ("Anisette server pre prihlásenie (prázdne = predvolený; pri chybe 503 skús napr. https://ani.sidestore.io)", \Config.anisetteURL),
+        ("Anisette server pre prihlásenie Apple ID (predvolený: https://ani.sidestore.io)", \Config.anisetteURL),
         ("GitHub token (voliteľné, proti limitu API)", \Config.githubToken),
         ("Príkaz inštalácie – iPhone ({udid} {ipa})", \Config.iphoneInstallCommand),
         ("Príkaz inštalácie – Apple TV ({udid} {ipa})", \Config.appleTVInstallCommand),

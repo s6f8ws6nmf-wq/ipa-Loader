@@ -54,6 +54,8 @@ struct Device: Codable, Identifiable, Hashable {
 }
 
 struct Config: Codable {
+    /// mac-ani.jkcoxson.com vracal od Applu chybu 503; ani.sidestore.io funguje
+    static let defaultAnisette = "https://ani.sidestore.io"
     static let appleIDInstall = "plumesign sign -p {ipa} --apple-id --register-and-install --udid {udid}"
     static let oldDefaultInstall = "ideviceinstaller -u {udid} -n -i {ipa}"
     init() {}
@@ -70,7 +72,8 @@ struct Config: Codable {
         iphoneInstallCommand = try c.decodeIfPresent(String.self, forKey: .iphoneInstallCommand) ?? iphoneInstallCommand
         if iphoneInstallCommand == Config.oldDefaultInstall { iphoneInstallCommand = Config.appleIDInstall }
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? true
-        anisetteURL = try c.decodeIfPresent(String.self, forKey: .anisetteURL) ?? ""
+        anisetteURL = try c.decodeIfPresent(String.self, forKey: .anisetteURL) ?? Config.defaultAnisette
+        if anisetteURL.trimmingCharacters(in: .whitespaces).isEmpty { anisetteURL = Config.defaultAnisette }
         appleTVInstallCommand = try c.decodeIfPresent(String.self, forKey: .appleTVInstallCommand) ?? appleTVInstallCommand
         signCommand = try c.decodeIfPresent(String.self, forKey: .signCommand) ?? signCommand
         iphoneDiscoverCommand = try c.decodeIfPresent(String.self, forKey: .iphoneDiscoverCommand) ?? iphoneDiscoverCommand
@@ -88,7 +91,7 @@ struct Config: Codable {
     var loginItemConfigured: Bool = false
     var autoUpdate: Bool = true
     /// Anisette server pre prihlásenie Apple ID (prázdne = predvolený)
-    var anisetteURL: String = ""
+    var anisetteURL: String = Config.defaultAnisette
     /// {udid} {ipa} {name}
     var iphoneInstallCommand: String = Config.appleIDInstall
     var appleTVInstallCommand: String = Config.appleIDInstall
