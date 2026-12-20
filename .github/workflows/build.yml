@@ -11,6 +11,18 @@ jobs:
         continue-on-error: true
         run: ./scripts/build_plumesign.sh
       - run: ./scripts/build_app.sh
+      - name: Self test (render all screens)
+        continue-on-error: true
+        run: |
+          build/IPALoader.app/Contents/MacOS/IPALoader --selftest > selftest.log 2>&1 &
+          pid=$!
+          for i in $(seq 1 90); do kill -0 $pid 2>/dev/null || break; sleep 1; done
+          if kill -0 $pid 2>/dev/null; then echo "SELFTEST TIMEOUT"; kill -9 $pid; fi
+          wait $pid; echo "exit=$?"
+          cat selftest.log
+          sleep 5
+          for f in ~/Library/Logs/DiagnosticReports/IPALoader*; do [ -f "$f" ] && head -120 "$f"; done
+          grep -q "SELFTEST OK" selftest.log
       - uses: actions/upload-artifact@v4
         with: { name: IPALoader-macOS, path: build/IPALoader.zip }
       - name: Publish release

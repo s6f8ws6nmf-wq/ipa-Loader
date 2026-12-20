@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var cancellables = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if CommandLine.arguments.contains("--selftest") { runSelfTest(); return }
         // Beží na pozadí: bez ikony v Docku, len v hornej lište
         NSApp.setActivationPolicy(.accessory)
         // Zabráni App Nap, aby plánovač bežal aj na pozadí
@@ -71,6 +72,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let sel = sel, NSApp.sendAction(sel, to: nil, from: self) { return nil }
             return e
         }
+    }
+
+    /// Headless test pre CI: vykreslí všetky záložky a zmení konfiguráciu.
+    func runSelfTest() {
+        NSApp.setActivationPolicy(.accessory)
+        func spin(_ t: TimeInterval = 0.6) { RunLoop.current.run(until: Date().addingTimeInterval(t)) }
+        func show<V: View>(_ name: String, _ v: V) {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 560),
+                             styleMask: [.titled], backing: .buffered, defer: false)
+            w.contentView = NSHostingView(rootView: v.environmentObject(engine))
+            w.makeKeyAndOrderFront(nil)
+            spin()
+            w.contentView?.layoutSubtreeIfNeeded()
+            print("SELFTEST rendered \(name)")
+            window = w
+        }
+        show("Overview", OverviewView())
+        show("Sources", SourcesView())
+        show("Devices", DevicesView())
+        show("Settings", SettingsView())
+        engine.config.devices.append(Device(name: "Test iPhone", kind: .iPhone, udid: "00008030-001234567890802E"))
+        show("Sources+device", SourcesView())
+        engine.config.sources.append(SourceLink(url: "https://github.com/example/app"))
+        show("Sources+source", SourcesView())
+        let sid = engine.config.sources[0].id
+        engine.config.sources[0].deviceIDs = [engine.config.devices[0].id]
+        show("Sources+assigned", SourcesView())
+        _ = sid
+        engine.config.interval = .daily
+        engine.config.githubToken = "x"
+        show("Settings+changed", SettingsView())
+        show("ContentView", ContentView())
+        print("SELFTEST OK")
+        exit(0)
     }
 
     // MARK: horná lišta

@@ -87,7 +87,7 @@ final class Engine: ObservableObject {
             setProgress("Čítam zdroj \(l.url)")
             let r = resolver.resolve(l.url)
             if let e = r.error { append("⚠︎ \(e)") }
-            items += r.items
+            items += r.items.map { var i = $0; i.sourceID = l.id; return i }
         }
         guard !items.isEmpty else { append("Nenašli sa žiadne IPA súbory."); return false }
 
@@ -107,7 +107,10 @@ final class Engine: ObservableObject {
                 else { append("✗ Podpis \(item.name) zlyhal: \(r.output.suffix(300))"); failures += 1; continue }
             }
 
-            for d in online {
+            let allowed = cfg.sources.first(where: { $0.id == item.sourceID })?.deviceIDs ?? []
+            let targets = allowed.isEmpty ? online : online.filter { allowed.contains($0.id) }
+            if targets.isEmpty { append("— \(item.name): žiadne vybrané zariadenie nie je v sieti, preskakujem"); continue }
+            for d in targets {
                 setProgress("Inštalujem \(item.name) → \(d.name)")
                 let tpl = d.kind == .iPhone ? cfg.iphoneInstallCommand : cfg.appleTVInstallCommand
                 let cmd = Shell.fill(tpl, values: ["udid": d.udid, "ipa": file.path, "name": item.name])

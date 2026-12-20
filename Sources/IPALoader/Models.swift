@@ -31,6 +31,17 @@ struct SourceLink: Codable, Identifiable, Hashable {
     var id = UUID()
     var url: String
     var enabled = true
+    /// Na ktoré zariadenia sa má appka inštalovať. Prázdne = na všetky.
+    var deviceIDs: [UUID] = []
+
+    init(url: String) { self.url = url }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        url = try c.decode(String.self, forKey: .url)
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        deviceIDs = try c.decodeIfPresent([UUID].self, forKey: .deviceIDs) ?? []
+    }
 }
 
 struct Device: Codable, Identifiable, Hashable {
@@ -85,4 +96,5 @@ struct IPAItem: Hashable {
     var name: String
     var url: URL
     var version: String
+    var sourceID: UUID? = nil
 }

@@ -68,10 +68,25 @@ struct SourcesView: View {
     @EnvironmentObject var engine: Engine
     @State private var newURL = ""
 
+    func index(_ id: UUID) -> Int? { engine.config.sources.firstIndex { $0.id == id } }
+
+    func summary(_ s: SourceLink) -> String {
+        if s.deviceIDs.isEmpty { return "Všetky zariadenia" }
+        let names = engine.config.devices.filter { s.deviceIDs.contains($0.id) }.map { $0.name }
+        return names.isEmpty ? "Všetky zariadenia" : names.joined(separator: ", ")
+    }
+
+    func toggleDevice(_ sid: UUID, _ did: UUID) {
+        guard let i = index(sid) else { return }
+        var ids = engine.config.sources[i].deviceIDs
+        if let k = ids.firstIndex(of: did) { ids.remove(at: k) } else { ids.append(did) }
+        engine.config.sources[i].deviceIDs = ids
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Odkazy na repozitáre / aplikácie").font(.headline)
-            Text("Podporované: priamy odkaz na .ipa, GitHub repozitár (berie sa najnovší release s .ipa), JSON zdroj (AltStore / SideStore).")
+            Text("Podporované: priamy odkaz na .ipa, GitHub repozitár (berie sa najnovší release s .ipa), JSON zdroj (AltStore / SideStore). Pri každom odkaze vyber, na ktoré zariadenia pôjde.")
                 .font(.caption).foregroundColor(.secondary)
             HStack {
                 TextField("https://github.com/autor/aplikacia", text: $newURL)
@@ -86,11 +101,24 @@ struct SourcesView: View {
                 ForEach(engine.config.sources) { s in
                     HStack {
                         Toggle("", isOn: Binding(
-                            get: { s.enabled },
-                            set: { v in if let i = engine.config.sources.firstIndex(of: s) { engine.config.sources[i].enabled = v } }
+                            get: { index(s.id).map { engine.config.sources[$0].enabled } ?? false },
+                            set: { v in if let i = index(s.id) { engine.config.sources[i].enabled = v } }
                         )).labelsHidden()
                         Text(s.url).lineLimit(1)
                         Spacer()
+                        Menu {
+                            Button(action: { if let i = index(s.id) { engine.config.sources[i].deviceIDs = [] } }) {
+                                Text((s.deviceIDs.isEmpty ? "✓ " : "    ") + "Všetky zariadenia")
+                            }
+                            ForEach(engine.config.devices) { d in
+                                Button(action: { toggleDevice(s.id, d.id) }) {
+                                    Text((s.deviceIDs.contains(d.id) ? "✓ " : "    ") + d.name)
+                                }
+                            }
+                        } label: {
+                            Text(summary(s))
+                        }
+                        .frame(width: 200)
                         Button("Odstrániť") { engine.config.sources.removeAll { $0.id == s.id } }
                     }
                 }
@@ -146,7 +174,7 @@ struct DevicesView: View {
                     HStack {
                         Toggle("", isOn: Binding(
                             get: { d.enabled },
-                            set: { v in if let i = engine.config.devices.firstIndex(of: d) { engine.config.devices[i].enabled = v } }
+                            set: { v in if let i = engine.config.devices.firstIndex(where: { $0.id == d.id }) { engine.config.devices[i].enabled = v } }
                         )).labelsHidden()
                         Image(systemName: d.kind == .iPhone ? "iphone" : "tv")
                         VStack(alignment: .leading) {
@@ -154,7 +182,10 @@ struct DevicesView: View {
                             Text(d.udid).font(.caption).foregroundColor(.secondary)
                         }
                         Spacer()
-                        Button("Odstrániť") { engine.config.devices.removeAll { $0.id == d.id } }
+                        Button("Odstrániť") {
+                            engine.config.devices.removeAll { $0.id == d.id }
+                            for k in engine.config.sources.indices { engine.config.sources[k].deviceIDs.removeAll { $0 == d.id } }
+                        }
                     }
                 }
             }
