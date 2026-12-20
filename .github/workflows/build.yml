@@ -1,5 +1,7 @@
 name: Build
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: macos-15
@@ -8,3 +10,11 @@ jobs:
       - run: ./scripts/build_app.sh
       - uses: actions/upload-artifact@v4
         with: { name: IPALoader-macOS, path: build/IPALoader.zip }
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest build/IPALoader.zip --title "IPA Loader (najnovší build)" \
+            --notes "macOS 11 Big Sur a novšie, universal (Apple Silicon + Intel). Pri prvom spustení: pravý klik → Otvoriť."
