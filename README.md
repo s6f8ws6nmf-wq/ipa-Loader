@@ -6,7 +6,7 @@ macOS aplikácia (funguje na **macOS 11 Big Sur** a novších) pre automatické 
 1. V záložke **Zdroje** pridáš ľubovoľný počet odkazov: priamy `.ipa`, GitHub repozitár (najnovší release s `.ipa`, aj nightly), alebo JSON zdroj (AltStore/SideStore).
 2. V záložke **Zariadenia** pridáš iPhone/Apple TV (UDID; tlačidlo „Nájsť zariadenia v sieti“).
 3. Pri každom spustení (a potom každých 15 min) app skontroluje plán. Ak uplynul interval (**deň / 3 dni / týždeň / mesiac**) a zariadenie je v rovnakej sieti, **stiahne a preinštaluje všetky IPA – aj keď nevyšiel nový build**. Ak zariadenie nie je dostupné, skúša znova, kým sa nepodarí.
-4. Beží na pozadí ako ikona v **hornej lište** (bez ikony v Docku) a **spúšťa sa automaticky pri štarte Macu** (LaunchAgent, predvolene zapnuté; vypnúť sa dá v Nastaveniach). Po prebudení Macu zo spánku sa plán skontroluje znova. Menu v lište: Obnoviť teraz / Otvoriť okno / Ukončiť.
+4. Má ikonu v **Docku** aj v **hornej lište**; po zatvorení okna beží ďalej na pozadí a **spúšťa sa automaticky pri štarte Macu** (LaunchAgent, predvolene zapnuté; vypnúť sa dá v Nastaveniach). Po prebudení Macu zo spánku sa plán skontroluje znova. Menu v lište: Obnoviť teraz / Otvoriť okno / Ukončiť.
 
 ## Požiadavky (inštalácia nástrojov)
 ```

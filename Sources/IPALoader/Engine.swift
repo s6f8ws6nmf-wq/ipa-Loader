@@ -1,12 +1,29 @@
 import Foundation
-import SwiftUI
 
-final class Engine: ObservableObject {
+extension Notification.Name {
+    static let engineChanged = Notification.Name("IPALoaderEngineChanged")
+}
+
+final class Engine {
     static let shared = Engine()
-    @Published var config: Config { didSet { Store.save(config) } }
-    @Published var log: [String] = []
-    @Published var running = false
-    @Published var progress: String = ""
+    var config: Config { didSet { Store.save(config); notify() } }
+    var log: [String] = [] { didSet { notify() } }
+    var running = false { didSet { notify() } }
+    var progress: String = "" { didSet { notify() } }
+
+    private var notifyPending = false
+    /// Oznámi UI zmenu – vždy na hlavnom vlákne a zlúčené (žiadne vnorené prekresľovanie).
+    private func notify() {
+        let post = {
+            if self.notifyPending { return }
+            self.notifyPending = true
+            DispatchQueue.main.async {
+                self.notifyPending = false
+                NotificationCenter.default.post(name: .engineChanged, object: nil)
+            }
+        }
+        if Thread.isMainThread { post() } else { DispatchQueue.main.async(execute: post) }
+    }
 
     private let queue = DispatchQueue(label: "ipaloader.engine")
     private var timer: Timer?

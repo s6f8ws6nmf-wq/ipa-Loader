@@ -1,3 +1,6 @@
-import SwiftUI
+import AppKit
 
-IPALoaderApp.main()
+let app = NSApplication.shared
+let appDelegate = AppDelegate()
+app.delegate = appDelegate
+app.run()

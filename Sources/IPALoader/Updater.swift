@@ -2,13 +2,16 @@ import Foundation
 import AppKit
 
 /// Automatické aktualizácie: porovná číslo buildu s najnovším GitHub release, stiahne a vymení aplikáciu.
-final class Updater: ObservableObject {
+final class Updater {
     static let shared = Updater()
     static let base = "https://github.com/s6f8ws6nmf-wq/ipa-loader/releases/download/latest/"
 
-    @Published var status = ""
-    @Published var availableBuild: Int?
-    @Published var busy = false
+    var status = "" { didSet { changed() } }
+    var availableBuild: Int? { didSet { changed() } }
+    var busy = false { didSet { changed() } }
+    private func changed() {
+        DispatchQueue.main.async { NotificationCenter.default.post(name: .engineChanged, object: nil) }
+    }
 
     var currentBuild: Int { Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0 }
     var versionText: String {

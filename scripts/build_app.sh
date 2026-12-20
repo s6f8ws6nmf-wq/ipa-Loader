@@ -1,18 +1,71 @@
 #!/bin/bash
-# Zostaví IPALoader.app (macOS 11+, universal arm64+x86_64 ak to toolchain dovolí)
+# Zostaví IPALoader.app – universal (Intel + Apple Silicon), beží na macOS 11 Big Sur a novších.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-swift build -c release --arch arm64 --arch x86_64
-BIN=$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/IPALoader
+ARCHS="--arch arm64 --arch x86_64"
+swift build -c release $ARCHS
+BIN=$(swift build -c release $ARCHS --show-bin-path)/IPALoader
 APP=build/IPALoader.app
-rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/IPALoader"
+EXE="$APP/Contents/MacOS/IPALoader"
+FW="$APP/Contents/Frameworks"
+rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$FW"
+cp "$BIN" "$EXE"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUMBER:-1}" "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 if [ -f Resources/bin/plumesign ]; then
   mkdir -p "$APP/Contents/Resources/bin" && cp Resources/bin/plumesign "$APP/Contents/Resources/bin/plumesign"
 fi
+
+# --- Swift knižnice, ktoré macOS 11 v systéme nemá (napr. libswift_Concurrency) -> pribaliť ---
+# Toto bola príčina pádov na Big Sur: "libswift_Concurrency.dylib could not be loaded".
+BIGSUR_SWIFT="libswiftCore libswiftFoundation libswiftDispatch libswiftObjectiveC libswiftos libswiftDarwin
+libswiftCoreFoundation libswiftXPC libswiftCoreImage libswiftIOKit libswiftCoreGraphics libswiftsimd
+libswiftCoreLocation libswiftCoreData libswiftMetal libswiftCloudKit libswiftAppKit libswiftQuartzCore
+libswiftUniformTypeIdentifiers libswiftAccelerate libswiftOSLog libswiftNetwork libswiftContacts
+libswiftAVFoundation libswiftCoreAudio libswiftCoreMedia libswiftGLKit libswiftMetalKit libswiftModelIO
+libswiftNaturalLanguage libswiftSceneKit libswiftSpriteKit libswiftVision libswiftGameplayKit"
+TOOLCHAIN_LIB="$(dirname "$(dirname "$(xcrun --find swift)")")/lib"
+needed=$(otool -L "$EXE" | awk '/@rpath\/libswift/ {print $1}' | sed 's#@rpath/##; s#\.dylib##' | sort -u)
+for lib in $needed; do
+  if echo "$BIGSUR_SWIFT" | tr ' ' '\n' | grep -qx "$lib"; then continue; fi
+  src=$(find "$TOOLCHAIN_LIB" -path "*swift-5.*/macosx/$lib.dylib" 2>/dev/null | sort | tail -1)
+  if [ -z "$src" ]; then echo "CHYBA: $lib.dylib nie je na macOS 11 a nenašiel som ho v toolchaine" >&2; exit 1; fi
+  echo "Pribaľujem $lib.dylib z $src"
+  cp "$src" "$FW/"
+done
+install_name_tool -add_rpath "@executable_path/../Frameworks" "$EXE"
+
+# --- Kontrola: minimálna verzia macOS <= 11.0 pre appku aj plumesign ---
+check_minos() {
+  local f="$1"
+  for a in x86_64 arm64; do
+    local v
+    v=$(otool -arch "$a" -l "$f" 2>/dev/null | awk '/LC_BUILD_VERSION/{b=1} b&&/minos/{print $2; exit} /LC_VERSION_MIN_MACOSX/{m=1} m&&/version/{print $2; exit}')
+    [ -z "$v" ] && continue
+    echo "$(basename "$f") [$a] minos=$v"
+    if [ "$(printf '%s\n11.0\n' "$v" | sort -V | tail -1)" != "11.0" ]; then
+      echo "CHYBA: $(basename "$f") [$a] vyžaduje macOS $v (> 11.0)" >&2; exit 1
+    fi
+  done
+}
+check_minos "$EXE"
+[ -f "$APP/Contents/Resources/bin/plumesign" ] && check_minos "$APP/Contents/Resources/bin/plumesign"
+
+# --- Kontrola: každá závislosť musí existovať na macOS 11 alebo byť pribalená ---
+for dep in $(otool -L "$EXE" | tail -n +2 | awk '{print $1}'); do
+  case "$dep" in
+    /usr/lib/*|/System/Library/*) ;;
+    @rpath/*)
+      n=$(basename "$dep" .dylib)
+      if [ -f "$FW/$n.dylib" ] || echo "$BIGSUR_SWIFT" | tr ' ' '\n' | grep -qx "$n"; then :; else
+        echo "CHYBA: závislosť $dep nebude na macOS 11 dostupná" >&2; exit 1; fi ;;
+    *) echo "CHYBA: neznáma závislosť $dep" >&2; exit 1 ;;
+  esac
+done
+echo "Závislosti OK:"; otool -L "$EXE" | tail -n +2
+ls -la "$FW"
+
 codesign --force --deep --sign - "$APP"
 cd build && ditto -c -k --keepParent IPALoader.app IPALoader.zip
 echo "{\"build\": ${BUILD_NUMBER:-1}}" > latest.json
