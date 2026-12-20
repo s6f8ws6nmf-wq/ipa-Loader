@@ -14,6 +14,7 @@ final class SettingsTab: NSObject, NSTextFieldDelegate {
     private var checkButton: NSButton!
     let appleIDField = UI.field("Apple ID e-mail")
     let accountStatus = UI.label("", size: 12)
+    let transferStatus = UI.label("", size: 11, secondary: true)
     private var accountTimer: Timer?
     private var loginButton: NSButton!
     private var logoutButton: NSButton!
@@ -66,6 +67,10 @@ final class SettingsTab: NSObject, NSTextFieldDelegate {
         loginButton = UI.button("Prihlásiť (otvorí Terminál)", self, #selector(loginAppleID))
         logoutButton = UI.button("Odhlásiť", self, #selector(logoutAppleID))
         let appleRow = UI.row([appleIDField, loginButton, logoutButton])
+        let transferRow = UI.row([UI.button("Exportovať nastavenia…", self, #selector(exportSettings)),
+                                  UI.button("Importovať nastavenia…", self, #selector(importSettings)), transferStatus])
+        transferStatus.lineBreakMode = .byTruncatingTail
+        transferStatus.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         if let e = AppleAccount.signedInEmail { appleIDField.stringValue = e }
         // stav prihlásenia sa priebežne obnovuje (prihlásenie prebieha v Termináli)
         accountTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.refreshAccount() }
@@ -96,6 +101,10 @@ final class SettingsTab: NSObject, NSTextFieldDelegate {
             separator(),
             UI.label("Podpisovanie cez Apple ID", bold: true),
             signerInfo, accountStatus, appleRow,
+            separator(),
+            UI.label("Preniesť na iný Mac", bold: true),
+            UI.wrapping("Export uloží zdroje, zariadenia, plán aj prihlásenie Apple ID do jedného súboru. Na druhom Macu ho naimportuj – bude používať ten istý podpisový certifikát, takže si Macy nebudú navzájom rušiť podpis. Súbor obsahuje prihlásenie, nikomu ho neposielaj."),
+            transferRow,
             separator(),
             UI.label("Rozšírené", bold: true)
         ]
@@ -188,6 +197,20 @@ final class SettingsTab: NSObject, NSTextFieldDelegate {
             accountStatus.textColor = .secondaryLabelColor
         }
         logoutButton.isEnabled = Shell.bundledSigner && e != nil
+    }
+
+    @objc func exportSettings() {
+        Transfer.export(from: view.window) { [weak self] msg in self?.transferStatus.stringValue = msg }
+    }
+    @objc func importSettings() {
+        Transfer.importFile(from: view.window) { [weak self] msg in
+            guard let self = self else { return }
+            self.transferStatus.stringValue = msg
+            for (i, s) in self.textSettings.enumerated() where i < self.textFields.count {
+                self.textFields[i].stringValue = Engine.shared.config[keyPath: s.key]
+            }
+            self.refresh()
+        }
     }
 
     @objc func openGitHub() {

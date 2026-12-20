@@ -28,3 +28,10 @@ Appka sa sama aktualizuje: pri štarte a každých 6 hodín porovná číslo bui
 ## Build
 `./scripts/build_app.sh` na Macu (Xcode/Swift 5.3+) → `build/IPALoader.app`. GitHub Actions workflow `Build` vyrobí `IPALoader.zip` ako artifact. Ikonu generuje `scripts/make_icon.py`.
 Aplikácia je podpísaná ad-hoc – pri prvom spustení: pravý klik → Otvoriť.
+
+## Druhý Mac (napr. v práci)
+
+Nastavenia → **Exportovať nastavenia…** uloží zdroje, zariadenia, plán aj prihlásenie Apple ID do jedného .zip súboru.
+Na druhom Macu nainštaluj IPA Loader a daj **Importovať nastavenia…**. Oba Macy potom používajú ten istý podpisový
+certifikát (bezplatný účet má limit certifikátov), netreba sa znova prihlasovať a appky obnoví ten Mac,
+pri ktorom je iPhone práve v sieti. Súbor obsahuje prihlásenie – nikomu ho neposielaj.
