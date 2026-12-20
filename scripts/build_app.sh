@@ -26,7 +26,9 @@ libswiftUniformTypeIdentifiers libswiftAccelerate libswiftOSLog libswiftNetwork 
 libswiftAVFoundation libswiftCoreAudio libswiftCoreMedia libswiftGLKit libswiftMetalKit libswiftModelIO
 libswiftNaturalLanguage libswiftSceneKit libswiftSpriteKit libswiftVision libswiftGameplayKit"
 TOOLCHAIN_LIB="$(dirname "$(dirname "$(xcrun --find swift)")")/lib"
-needed=$(otool -L "$EXE" | awk '/@rpath\/libswift/ {print $1}' | sed 's#@rpath/##; s#\.dylib##' | sort -u)
+deps() { for a in x86_64 arm64; do otool -arch "$a" -L "$1" | tail -n +2 | awk '{print $1}'; done | sort -u; }
+echo "Závislosti IPALoader:"; deps "$EXE"
+needed=$(deps "$EXE" | grep '^@rpath/libswift' | sed 's#@rpath/##; s#\.dylib##' | sort -u)
 for lib in $needed; do
   if echo "$BIGSUR_SWIFT" | tr ' ' '\n' | grep -qx "$lib"; then continue; fi
   src=$(find "$TOOLCHAIN_LIB" -path "*swift-5.*/macosx/$lib.dylib" 2>/dev/null | sort | tail -1)
@@ -53,8 +55,12 @@ check_minos "$EXE"
 [ -f "$APP/Contents/Resources/bin/plumesign" ] && check_minos "$APP/Contents/Resources/bin/plumesign"
 
 # --- Kontrola: každá závislosť musí existovať na macOS 11 alebo byť pribalená ---
-for dep in $(otool -L "$EXE" | tail -n +2 | awk '{print $1}'); do
+for dep in $(deps "$EXE"); do
   case "$dep" in
+    /usr/lib/swift/*)
+      n=$(basename "$dep" .dylib)
+      if echo "$BIGSUR_SWIFT" | tr ' ' '\n' | grep -qx "$n"; then :; else
+        echo "CHYBA: $dep na macOS 11 neexistuje" >&2; exit 1; fi ;;
     /usr/lib/*|/System/Library/*) ;;
     @rpath/*)
       n=$(basename "$dep" .dylib)
@@ -63,7 +69,7 @@ for dep in $(otool -L "$EXE" | tail -n +2 | awk '{print $1}'); do
     *) echo "CHYBA: neznáma závislosť $dep" >&2; exit 1 ;;
   esac
 done
-echo "Závislosti OK:"; otool -L "$EXE" | tail -n +2
+echo "Závislosti OK"
 ls -la "$FW"
 
 codesign --force --deep --sign - "$APP"
