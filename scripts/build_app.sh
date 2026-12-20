@@ -61,7 +61,8 @@ for dep in $(deps "$EXE"); do
       n=$(basename "$dep" .dylib)
       if echo "$BIGSUR_SWIFT" | tr ' ' '\n' | grep -qx "$n"; then :; else
         # povolené len ak je slabo pripojená a appka z nej nepoužíva ani jeden symbol
-        used=$(for a in x86_64 arm64; do nm -arch "$a" -m "$EXE" 2>/dev/null | grep -c "(from $n)" || true; done | paste -sd+ - | bc)
+        used=$(for a in x86_64 arm64; do nm -arch "$a" -m "$EXE" 2>/dev/null | grep "(from $n)" | grep -v 'weak external __swift_FORCE_LOAD_\$_' | wc -l | tr -d ' '; done | paste -sd+ - | bc)
+        echo "Pozn.: $n má len nepoužitú značku __swift_FORCE_LOAD (slabú) – kontrolujem skutočné symboly"
         weak=$(otool -l "$EXE" | grep -B2 "name $dep " | grep -c LC_LOAD_WEAK_DYLIB || true)
         if [ "$used" = "0" ] && [ "$weak" != "0" ]; then echo "OK: $n je slabo pripojená a nepoužitá"; else
         echo "CHYBA: $dep na macOS 11 neexistuje (symbolov: $used, weak: $weak)" >&2
