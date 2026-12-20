@@ -119,15 +119,37 @@ final class Engine: ObservableObject {
 
     // MARK: zisťovanie zariadení
 
-    func discover(kind: DeviceKind, completion: @escaping ([String]) -> Void) {
+    static let installCommand = "brew install libimobiledevice ideviceinstaller zsign; pip3 install pymobiledevice3"
+
+    func discover(kind: DeviceKind, completion: @escaping ([String], String) -> Void) {
         let cmd = kind == .iPhone ? config.iphoneDiscoverCommand : config.appleTVDiscoverCommand
         queue.async {
             let r = Shell.run(cmd, timeout: 60)
-            // UDID: 25 alebo 40 hex znakov (s pomlčkou)
             let regex = try? NSRegularExpression(pattern: "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}|[0-9A-Fa-f]{40}|[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}")
             let ns = r.output as NSString
-            let found = regex?.matches(in: r.output, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) } ?? []
-            DispatchQueue.main.async { completion(Array(Set(found)).sorted()) }
+            let found = Array(Set(regex?.matches(in: r.output, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) } ?? [])).sorted()
+            var msg = ""
+            if found.isEmpty {
+                if r.status == 127 || r.output.contains("command not found") {
+                    msg = "Chýba nástroj na hľadanie zariadení. Klikni „Nainštalovať nástroje“ (potrebný Homebrew: brew.sh)."
+                } else if r.output.isEmpty {
+                    msg = "Nič sa nenašlo. iPhone musí byť odomknutý, spárovaný s týmto Macom (raz káblom, „Dôverovať“) a vo Finderi musí byť zapnuté „Zobraziť pri pripojení cez Wi‑Fi“. Mac a iPhone musia byť v rovnakej sieti."
+                } else {
+                    msg = "Nič sa nenašlo. Výstup: " + String(r.output.suffix(300))
+                }
+            } else {
+                msg = "Nájdené: \(found.count). Klikni na UDID, aby sa vyplnilo."
+            }
+            DispatchQueue.main.async { completion(found, msg) }
         }
+    }
+
+    /// Otvorí Terminál a nainštaluje potrebné nástroje.
+    func installTools() {
+        let script = "tell application \"Terminal\"\nactivate\ndo script \"\(Engine.installCommand)\"\nend tell"
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        p.arguments = ["-e", script]
+        try? p.run()
     }
 }

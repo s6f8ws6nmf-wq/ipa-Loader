@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LoginItem.set(enabled: engine.config.launchAtLogin)
 
         setupStatusItem()
+        installKeyShortcuts()
 
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -49,6 +50,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showWindow(); return true
+    }
+
+    // Aplikácia nemá menu „Upraviť“ (beží v lište), preto Cmd+V/C/X/A/Z/W riešime ručne
+    func installKeyShortcuts() {
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            let mods = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            guard mods == .command, let c = e.charactersIgnoringModifiers else { return e }
+            var sel: Selector?
+            switch c {
+            case "v": sel = #selector(NSText.paste(_:))
+            case "c": sel = #selector(NSText.copy(_:))
+            case "x": sel = #selector(NSText.cut(_:))
+            case "a": sel = #selector(NSText.selectAll(_:))
+            case "z": sel = Selector(("undo:"))
+            case "w": self?.window?.performClose(nil); return nil
+            case "q": NSApp.terminate(nil); return nil
+            default: break
+            }
+            if let sel = sel, NSApp.sendAction(sel, to: nil, from: self) { return nil }
+            return e
+        }
     }
 
     // MARK: horná lišta

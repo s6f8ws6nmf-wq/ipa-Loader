@@ -107,6 +107,7 @@ struct DevicesView: View {
     @State private var kind: DeviceKind = .iPhone
     @State private var found: [String] = []
     @State private var searching = false
+    @State private var message = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -116,7 +117,7 @@ struct DevicesView: View {
             HStack {
                 Picker("", selection: $kind) {
                     ForEach(DeviceKind.allCases) { Text($0.title).tag($0) }
-                }.frame(width: 140).labelsHidden()
+                }.pickerStyle(SegmentedPickerStyle()).frame(width: 220).labelsHidden()
                 TextField("Názov", text: $name).frame(width: 140)
                 TextField("UDID / identifikátor", text: $udid)
                 Button("Pridať") {
@@ -129,11 +130,16 @@ struct DevicesView: View {
             HStack {
                 Button(searching ? "Hľadám…" : "Nájsť zariadenia v sieti") {
                     searching = true
-                    engine.discover(kind: kind) { r in found = r; searching = false }
+                    message = ""
+                    engine.discover(kind: kind) { r, m in found = r; message = m; searching = false }
                 }.disabled(searching)
+                Button("Nainštalovať nástroje") { engine.installTools() }
                 ForEach(found, id: \.self) { f in
                     Button(f) { udid = f }.font(.caption)
                 }
+            }
+            if !message.isEmpty {
+                Text(message).font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             List {
                 ForEach(engine.config.devices) { d in
@@ -167,7 +173,7 @@ struct SettingsView: View {
                     Text("Obnovovať:")
                     Picker("", selection: $engine.config.interval) {
                         ForEach(RefreshInterval.allCases) { Text($0.title).tag($0) }
-                    }.labelsHidden().frame(width: 180)
+                    }.labelsHidden().pickerStyle(SegmentedPickerStyle())
                 }
                 Text("Aplikácie sa preinštalujú vždy po uplynutí intervalu, aj keď nevyšiel nový build.")
                     .font(.caption).foregroundColor(.secondary)
@@ -183,6 +189,7 @@ struct SettingsView: View {
                 field("Podpis pred inštaláciou (voliteľné, {ipa} {out})", $engine.config.signCommand)
                 Text("Potrebné nástroje: brew install libimobiledevice ideviceinstaller zsign  ·  pip3 install pymobiledevice3")
                     .font(.caption).foregroundColor(.secondary)
+                Button("Nainštalovať nástroje (otvorí Terminál)") { engine.installTools() }
             }.padding(16)
         }
     }
