@@ -10,8 +10,7 @@ macOS aplikácia (funguje na **macOS 11 Big Sur** a novších) pre automatické 
 
 ## Požiadavky (inštalácia nástrojov)
 ```
-brew install libimobiledevice ideviceinstaller zsign
-pip3 install pymobiledevice3
+(iPhone: nič netreba – podpis, inštalácia aj hľadanie zariadení sú vstavané. Apple TV je experimentálne a vyžaduje `pip3 install pymobiledevice3`.)
 ```
 - iPhone: raz spáruj káblom a v Finderi zapni „Zobraziť pri pripojení cez Wi‑Fi“.
 - Apple TV: spáruj cez `pymobiledevice3` (tvOS 17+ vyžaduje tunel; presné príkazy si uprav v Nastaveniach).
@@ -22,6 +21,9 @@ Appka obsahuje open-source nástroj [plumesign](https://github.com/khcrysalis/Im
 
 ## Dôležité obmedzenie
 Apple TV (tvOS) nemá overené podpisovanie cez Apple ID. Pre iPhone ide o nepodpísané aj podpísané IPA; vlastný príkaz podpisu (napr. `zsign`) sa dá nastaviť v Nastaveniach. Predvolené príkazy inštalácie som nemohol otestovať na reálnom zariadení – skontroluj ich výstup v zázname.
+
+## Aktualizácie
+Appka sa sama aktualizuje: pri štarte a každých 6 hodín porovná číslo buildu s najnovším release na GitHube, stiahne novú verziu, vymení sa a reštartuje. Vypnúť sa dá v Nastaveniach.
 
 ## Build
 `./scripts/build_app.sh` na Macu (Xcode/Swift 5.3+) → `build/IPALoader.app`. GitHub Actions workflow `Build` vyrobí `IPALoader.zip` ako artifact. Ikonu generuje `scripts/make_icon.py`.

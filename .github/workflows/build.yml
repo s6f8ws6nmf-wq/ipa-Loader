@@ -11,6 +11,8 @@ jobs:
         continue-on-error: true
         run: ./scripts/build_plumesign.sh
       - run: ./scripts/build_app.sh
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
       - name: Self test (render all screens)
         continue-on-error: true
         run: |
@@ -31,5 +33,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest build/IPALoader.zip --title "IPA Loader (najnovší build)" \
+          gh release create latest build/IPALoader.zip build/latest.json --title "IPA Loader (najnovší build)" \
             --notes "macOS 11 Big Sur a novšie, universal (Apple Silicon + Intel). Pri prvom spustení: pravý klik → Otvoriť."

@@ -69,14 +69,13 @@ final class Engine: ObservableObject {
         // 1) ktoré zariadenia sú teraz v sieti
         var online: [Device] = []
         for d in devices {
-            let cmd = d.kind == .iPhone ? cfg.iphoneDiscoverCommand : cfg.appleTVDiscoverCommand
             setProgress("Hľadám \(d.name)…")
-            let r = Shell.run(cmd, timeout: 60)
-            if r.status == 127 {
-                // nástroj na hľadanie nie je nainštalovaný – skúsime inštaláciu priamo
+            let r = Engine.scan(kind: d.kind, command: d.kind == .iPhone ? cfg.iphoneDiscoverCommand : cfg.appleTVDiscoverCommand)
+            if r.skip {
                 online.append(d); append("? \(d.name): hľadanie nie je k dispozícii, skúšam priamu inštaláciu")
-            } else if r.output.contains(d.udid) { online.append(d); append("✓ \(d.name) je v sieti") }
-            else { append("✗ \(d.name) nie je v sieti (preskakujem)") }
+            } else if r.ids.contains(where: { $0.caseInsensitiveCompare(d.udid) == .orderedSame }) {
+                online.append(d); append("✓ \(d.name) je v sieti")
+            } else { append("✗ \(d.name) nie je v sieti (preskakujem)") }
         }
         guard !online.isEmpty else { append("Žiadne zariadenie nie je dostupné, skúsim znova o 15 min."); return false }
 
@@ -125,37 +124,35 @@ final class Engine: ObservableObject {
 
     // MARK: zisťovanie zariadení
 
-    static let installCommand = "brew install libimobiledevice ideviceinstaller zsign; pip3 install pymobiledevice3"
+    /// Zistí UDID zariadení v sieti. `skip` = zisťovanie nie je možné (potom sa skúsi priama inštalácia).
+    static func scan(kind: DeviceKind, command: String) -> (ids: [String], labels: [String], skip: Bool, error: String?) {
+        let cmd = command.trimmingCharacters(in: .whitespaces)
+        if cmd.isEmpty { return ([], [], true, nil) }
+        if cmd == "builtin" {
+            let r = Usbmuxd.listDevices()
+            if let e = r.error { return ([], [], false, e) }
+            return (r.devices.map { $0.udid }, r.devices.map { $0.udid + ($0.wifi ? "  (Wi‑Fi)" : "  (USB)") }, false, nil)
+        }
+        let r = Shell.run(cmd, timeout: 60)
+        if r.status == 127 { return ([], [], true, nil) }
+        let regex = try? NSRegularExpression(pattern: "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}|[0-9A-Fa-f]{40}|[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}")
+        let ns = r.output as NSString
+        let found = Array(Set(regex?.matches(in: r.output, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) } ?? [])).sorted()
+        return (found, found, false, nil)
+    }
 
     func discover(kind: DeviceKind, completion: @escaping ([String], String) -> Void) {
         let cmd = kind == .iPhone ? config.iphoneDiscoverCommand : config.appleTVDiscoverCommand
         queue.async {
-            let r = Shell.run(cmd, timeout: 60)
-            let regex = try? NSRegularExpression(pattern: "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}|[0-9A-Fa-f]{40}|[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}")
-            let ns = r.output as NSString
-            let found = Array(Set(regex?.matches(in: r.output, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) } ?? [])).sorted()
+            let r = Engine.scan(kind: kind, command: cmd)
             var msg = ""
-            if found.isEmpty {
-                if r.status == 127 || r.output.contains("command not found") {
-                    msg = "Chýba nástroj na hľadanie zariadení. Klikni „Nainštalovať nástroje“ (potrebný Homebrew: brew.sh)."
-                } else if r.output.isEmpty {
-                    msg = "Nič sa nenašlo. iPhone musí byť odomknutý, spárovaný s týmto Macom (raz káblom, „Dôverovať“) a vo Finderi musí byť zapnuté „Zobraziť pri pripojení cez Wi‑Fi“. Mac a iPhone musia byť v rovnakej sieti."
-                } else {
-                    msg = "Nič sa nenašlo. Výstup: " + String(r.output.suffix(300))
-                }
-            } else {
-                msg = "Nájdené: \(found.count). Klikni na UDID, aby sa vyplnilo."
-            }
-            DispatchQueue.main.async { completion(found, msg) }
+            if let e = r.error { msg = "Chyba: " + e }
+            else if r.skip && kind == .appleTV { msg = "Apple TV sa automaticky hľadať nedá – zadaj jeho identifikátor ručne." }
+            else if r.skip { msg = "Hľadanie nie je dostupné – zadaj UDID ručne." }
+            else if r.ids.isEmpty {
+                msg = "Nič sa nenašlo. iPhone musí byť odomknutý a spárovaný s týmto Macom (raz káblom, „Dôverovať“). Pre Wi‑Fi zapni vo Finderi pri iPhone „Zobraziť pri pripojení cez Wi‑Fi“; Mac a iPhone musia byť v rovnakej sieti."
+            } else { msg = "Nájdené: " + r.labels.joined(separator: ", ") + ". Klikni na UDID, aby sa vyplnilo." }
+            DispatchQueue.main.async { completion(r.ids, msg) }
         }
-    }
-
-    /// Otvorí Terminál a nainštaluje potrebné nástroje.
-    func installTools() {
-        let script = "tell application \"Terminal\"\nactivate\ndo script \"\(Engine.installCommand)\"\nend tell"
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        p.arguments = ["-e", script]
-        try? p.run()
     }
 }

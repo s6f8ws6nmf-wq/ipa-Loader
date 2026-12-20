@@ -37,6 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         engine.start()
 
+        // Automatické aktualizácie: pri štarte (po chvíli) a potom každých 6 hodín
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.autoCheckUpdate() }
+        Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.autoCheckUpdate() }
+
         // Okno ukáž len pri ručnom spustení alebo pri prvom nastavení
         let background = CommandLine.arguments.contains("--background")
         if !background || (engine.config.sources.isEmpty && engine.config.devices.isEmpty) {
@@ -131,6 +135,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let open = NSMenuItem(title: "Otvoriť IPA Loader…", action: #selector(openWindow), keyEquivalent: "o")
         open.target = self
         menu.addItem(open)
+        let upd = NSMenuItem(title: "Skontrolovať aktualizácie", action: #selector(checkUpdate), keyEquivalent: "")
+        upd.target = self
+        menu.addItem(upd)
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "Ukončiť", action: #selector(quitApp), keyEquivalent: "q")
         quit.target = self
@@ -151,6 +158,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         runItem.isEnabled = !engine.running
     }
 
+    func autoCheckUpdate() {
+        guard engine.config.autoUpdate else { return }
+        Updater.shared.check(install: true, canInstallNow: { [weak self] in !(self?.engine.running ?? false) })
+    }
+    @objc func checkUpdate() { Updater.shared.check(install: false); showWindow() }
     @objc func runNow() { engine.run(force: true) }
     @objc func openWindow() { showWindow() }
     @objc func quitApp() { NSApp.terminate(nil) }

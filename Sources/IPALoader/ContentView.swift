@@ -97,7 +97,8 @@ struct SourcesView: View {
                     newURL = ""
                 }
             }
-            List {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
                 ForEach(engine.config.sources) { s in
                     HStack {
                         Toggle("", isOn: Binding(
@@ -121,8 +122,12 @@ struct SourcesView: View {
                         .frame(width: 200)
                         Button("Odstrániť") { engine.config.sources.removeAll { $0.id == s.id } }
                     }
+                    Divider()
                 }
+                }.padding(8)
             }
+            .background(Color(NSColor.textBackgroundColor))
+            .cornerRadius(8)
         }
         .padding(16)
     }
@@ -140,7 +145,7 @@ struct DevicesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Zariadenia").font(.headline)
-            Text("iPhone musí mať zapnuté „Zobraziť pri pripojení cez Wi‑Fi“ (spárovať raz káblom cez Finder). Apple TV sa páruje cez pymobiledevice3.")
+            Text("iPhone spáruj raz káblom (Dôverovať) a vo Finderi zapni „Zobraziť pri pripojení cez Wi‑Fi“. Žiadne ďalšie nástroje netreba.")
                 .font(.caption).foregroundColor(.secondary)
             HStack {
                 Picker("", selection: $kind) {
@@ -161,7 +166,6 @@ struct DevicesView: View {
                     message = ""
                     engine.discover(kind: kind) { r, m in found = r; message = m; searching = false }
                 }.disabled(searching)
-                Button("Nainštalovať nástroje") { engine.installTools() }
                 ForEach(found, id: \.self) { f in
                     Button(f) { udid = f }.font(.caption)
                 }
@@ -169,7 +173,8 @@ struct DevicesView: View {
             if !message.isEmpty {
                 Text(message).font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            List {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
                 ForEach(engine.config.devices) { d in
                     HStack {
                         Toggle("", isOn: Binding(
@@ -187,8 +192,12 @@ struct DevicesView: View {
                             for k in engine.config.sources.indices { engine.config.sources[k].deviceIDs.removeAll { $0 == d.id } }
                         }
                     }
+                    Divider()
                 }
+                }.padding(8)
             }
+            .background(Color(NSColor.textBackgroundColor))
+            .cornerRadius(8)
         }
         .padding(16)
     }
@@ -196,6 +205,7 @@ struct DevicesView: View {
 
 struct SettingsView: View {
     @EnvironmentObject var engine: Engine
+    @ObservedObject var updater = Updater.shared
     @State private var appleID = ""
 
     var body: some View {
@@ -213,6 +223,17 @@ struct SettingsView: View {
                     get: { engine.config.launchAtLogin },
                     set: { engine.config.launchAtLogin = $0; LoginItem.set(enabled: $0) }
                 ))
+                Text("Aktualizácie").font(.headline)
+                Toggle("Aktualizovať aplikáciu automaticky", isOn: $engine.config.autoUpdate)
+                HStack {
+                    Text(updater.versionText).font(.caption).foregroundColor(.secondary)
+                    Text(updater.status).font(.caption).foregroundColor(.secondary)
+                    Spacer()
+                    if updater.availableBuild != nil {
+                        Button("Aktualizovať teraz") { updater.install() }.disabled(updater.busy)
+                    }
+                    Button("Skontrolovať") { updater.check(install: false) }.disabled(updater.busy)
+                }
                 Text("Podpisovanie cez Apple ID").font(.headline)
                 Text(Shell.bundledSigner
                      ? "Podpis a inštaláciu robí vstavaný nástroj plumesign (open-source). Prihlás sa raz – zadáš Apple ID, heslo a 2FA kód v Termináli. Platnosť podpisu je 7 dní, preto sa appky obnovujú podľa intervalu."
@@ -233,9 +254,8 @@ struct SettingsView: View {
                 field("Hľadanie iPhone v sieti", $engine.config.iphoneDiscoverCommand)
                 field("Hľadanie Apple TV v sieti", $engine.config.appleTVDiscoverCommand)
                 field("Podpis pred inštaláciou (voliteľné, {ipa} {out})", $engine.config.signCommand)
-                Text("Potrebné nástroje: brew install libimobiledevice ideviceinstaller zsign  ·  pip3 install pymobiledevice3")
+Text("iPhone nepotrebuje žiadne ďalšie nástroje. Apple TV (experimentálne) vyžaduje pymobiledevice3.")
                     .font(.caption).foregroundColor(.secondary)
-                Button("Nainštalovať nástroje (otvorí Terminál)") { engine.installTools() }
             }.padding(16)
         }
     }
