@@ -17,6 +17,7 @@ if [ -f Resources/bin/plumesign ]; then
   mkdir -p "$APP/Contents/Resources/bin" && cp Resources/bin/plumesign "$APP/Contents/Resources/bin/plumesign"
 fi
 
+set +e +o pipefail   # kontroly nižšie ošetrujú chyby výslovne (exit 1)
 # --- Swift knižnice, ktoré macOS 11 v systéme nemá (napr. libswift_Concurrency) -> pribaliť ---
 # Toto bola príčina pádov na Big Sur: "libswift_Concurrency.dylib could not be loaded".
 BIGSUR_SWIFT="libswiftCore libswiftFoundation libswiftDispatch libswiftObjectiveC libswiftos libswiftDarwin
@@ -36,7 +37,7 @@ for lib in $needed; do
   echo "Pribaľujem $lib.dylib z $src"
   cp "$src" "$FW/"
 done
-install_name_tool -add_rpath "@executable_path/../Frameworks" "$EXE"
+install_name_tool -add_rpath "@executable_path/../Frameworks" "$EXE" || exit 1
 
 # --- Kontrola: minimálna verzia macOS <= 11.0 pre appku aj plumesign ---
 check_minos() {
@@ -62,7 +63,6 @@ for dep in $(deps "$EXE"); do
       if echo "$BIGSUR_SWIFT" | tr ' ' '\n' | grep -qx "$n"; then :; else
         # povolené len ak je slabo pripojená a appka z nej nepoužíva ani jeden symbol
         used=$(for a in x86_64 arm64; do nm -arch "$a" -m "$EXE" 2>/dev/null | grep "(from $n)" | grep -v 'weak external __swift_FORCE_LOAD_\$_' | wc -l | tr -d ' '; done | paste -sd+ - | bc)
-        echo "Pozn.: $n má len nepoužitú značku __swift_FORCE_LOAD (slabú) – kontrolujem skutočné symboly"
         weak=$(otool -l "$EXE" | grep -B2 "name $dep " | grep -c LC_LOAD_WEAK_DYLIB || true)
         if [ "$used" = "0" ] && [ "$weak" != "0" ]; then echo "OK: $n je slabo pripojená a nepoužitá"; else
         echo "CHYBA: $dep na macOS 11 neexistuje (symbolov: $used, weak: $weak)" >&2
@@ -82,6 +82,7 @@ done
 echo "Závislosti OK"
 ls -la "$FW"
 
+set -e -o pipefail
 codesign --force --deep --sign - "$APP"
 cd build && ditto -c -k --keepParent IPALoader.app IPALoader.zip
 echo "{\"build\": ${BUILD_NUMBER:-1}}" > latest.json
