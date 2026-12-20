@@ -28,12 +28,10 @@ def make():
     icon = Image.new("RGBA", (S, S), (0, 0, 0, 0)); icon.paste(grad, (0, 0), mask)
     d = ImageDraw.Draw(icon)
     w = (255, 255, 255, 255)
-    # šípka nadol do zásobníka + kruhová šípka obnovy
+    # šípka nadol do zásobníka
     d.rectangle([462, 250, 562, 560], fill=w)
     d.polygon([(332, 520), (692, 520), (512, 720)], fill=w)
     d.rounded_rectangle([282, 760, 742, 800], radius=20, fill=w)
-    d.arc([232, 200, 792, 760], start=200, end=320, fill=(255, 255, 255, 170), width=26)
-    d.polygon([(300, 230), (360, 150), (400, 260)], fill=(255, 255, 255, 170))
     base.alpha_composite(icon)
     return base
 
