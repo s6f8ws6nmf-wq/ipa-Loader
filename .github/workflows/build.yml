@@ -7,9 +7,9 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Cache plumesign
+      - name: Restore plumesign cache
         id: plumecache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: Resources/bin/plumesign
           key: plumesign-${{ hashFiles('scripts/build_plumesign.sh') }}
@@ -17,6 +17,12 @@ jobs:
         if: steps.plumecache.outputs.cache-hit != 'true'
         continue-on-error: true
         run: ./scripts/build_plumesign.sh
+      - name: Save plumesign cache
+        if: steps.plumecache.outputs.cache-hit != 'true' && hashFiles('Resources/bin/plumesign') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: Resources/bin/plumesign
+          key: plumesign-${{ hashFiles('scripts/build_plumesign.sh') }}
       - run: ./scripts/build_app.sh
         env:
           BUILD_NUMBER: ${{ github.run_number }}

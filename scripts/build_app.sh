@@ -64,7 +64,11 @@ for dep in $(deps "$EXE"); do
         used=$(for a in x86_64 arm64; do nm -arch "$a" -m "$EXE" 2>/dev/null | grep -c "(from $n)" || true; done | paste -sd+ - | bc)
         weak=$(otool -l "$EXE" | grep -B2 "name $dep " | grep -c LC_LOAD_WEAK_DYLIB || true)
         if [ "$used" = "0" ] && [ "$weak" != "0" ]; then echo "OK: $n je slabo pripojená a nepoužitá"; else
-        echo "CHYBA: $dep na macOS 11 neexistuje (symbolov: $used, weak: $weak)" >&2; exit 1; fi
+        echo "CHYBA: $dep na macOS 11 neexistuje (symbolov: $used, weak: $weak)" >&2
+        for a in x86_64 arm64; do nm -arch "$a" -m "$EXE" | grep "(from $n)" | while read -r line; do
+          echo "  [$a] $line"; sym=$(echo "$line" | awk '{print $NF}' | sed 's/^(from.*//'); done; done
+        nm -arch x86_64 -m "$EXE" | grep "(from $n)" | awk '{for(i=1;i<=NF;i++) if($i ~ /^_\$s/) print $i}' | xargs -n1 xcrun swift-demangle 2>/dev/null || true
+        exit 1; fi
       fi ;;
     /usr/lib/*|/System/Library/*) ;;
     @rpath/*)
