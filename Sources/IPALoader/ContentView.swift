@@ -1,0 +1,196 @@
+import SwiftUI
+
+struct ContentView: View {
+    @EnvironmentObject var engine: Engine
+    @State private var tab = 0
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("", selection: $tab) {
+                Text("Prehľad").tag(0)
+                Text("Zdroje").tag(1)
+                Text("Zariadenia").tag(2)
+                Text("Nastavenia").tag(3)
+            }
+            .pickerStyle(SegmentedPickerStyle())
+            .padding(12)
+            Divider()
+            Group {
+                switch tab {
+                case 0: OverviewView()
+                case 1: SourcesView()
+                case 2: DevicesView()
+                default: SettingsView()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+struct OverviewView: View {
+    @EnvironmentObject var engine: Engine
+    static let df: DateFormatter = { let f = DateFormatter(); f.dateStyle = .medium; f.timeStyle = .short; return f }()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Posledná úspešná obnova: " + (engine.config.lastSuccess.map { OverviewView.df.string(from: $0) } ?? "zatiaľ nikdy"))
+                    Text("Ďalšia obnova: " + (engine.nextDue.map { $0 <= Date() ? "hneď ako bude zariadenie v sieti" : OverviewView.df.string(from: $0) } ?? "pri najbližšom spustení"))
+                        .foregroundColor(.secondary)
+                    Text("Interval: \(engine.config.interval.title)").foregroundColor(.secondary)
+                }
+                Spacer()
+                if engine.running {
+                    ProgressView().scaleEffect(0.6)
+                    Text(engine.progress).font(.caption).foregroundColor(.secondary)
+                }
+                Button("Obnoviť teraz") { engine.run(force: true) }.disabled(engine.running)
+            }
+            Text("Záznam").font(.headline)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(engine.log.enumerated()), id: \.offset) { _, line in
+                        Text(line).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }.padding(8)
+            }
+            .background(Color(NSColor.textBackgroundColor))
+            .cornerRadius(8)
+        }
+        .padding(16)
+    }
+}
+
+struct SourcesView: View {
+    @EnvironmentObject var engine: Engine
+    @State private var newURL = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Odkazy na repozitáre / aplikácie").font(.headline)
+            Text("Podporované: priamy odkaz na .ipa, GitHub repozitár (berie sa najnovší release s .ipa), JSON zdroj (AltStore / SideStore).")
+                .font(.caption).foregroundColor(.secondary)
+            HStack {
+                TextField("https://github.com/autor/aplikacia", text: $newURL)
+                Button("Pridať") {
+                    let t = newURL.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !t.isEmpty else { return }
+                    engine.config.sources.append(SourceLink(url: t))
+                    newURL = ""
+                }
+            }
+            List {
+                ForEach(engine.config.sources) { s in
+                    HStack {
+                        Toggle("", isOn: Binding(
+                            get: { s.enabled },
+                            set: { v in if let i = engine.config.sources.firstIndex(of: s) { engine.config.sources[i].enabled = v } }
+                        )).labelsHidden()
+                        Text(s.url).lineLimit(1)
+                        Spacer()
+                        Button("Odstrániť") { engine.config.sources.removeAll { $0.id == s.id } }
+                    }
+                }
+            }
+        }
+        .padding(16)
+    }
+}
+
+struct DevicesView: View {
+    @EnvironmentObject var engine: Engine
+    @State private var name = ""
+    @State private var udid = ""
+    @State private var kind: DeviceKind = .iPhone
+    @State private var found: [String] = []
+    @State private var searching = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Zariadenia").font(.headline)
+            Text("iPhone musí mať zapnuté „Zobraziť pri pripojení cez Wi‑Fi“ (spárovať raz káblom cez Finder). Apple TV sa páruje cez pymobiledevice3.")
+                .font(.caption).foregroundColor(.secondary)
+            HStack {
+                Picker("", selection: $kind) {
+                    ForEach(DeviceKind.allCases) { Text($0.title).tag($0) }
+                }.frame(width: 140).labelsHidden()
+                TextField("Názov", text: $name).frame(width: 140)
+                TextField("UDID / identifikátor", text: $udid)
+                Button("Pridať") {
+                    let u = udid.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !u.isEmpty else { return }
+                    engine.config.devices.append(Device(name: name.isEmpty ? kind.title : name, kind: kind, udid: u))
+                    name = ""; udid = ""
+                }
+            }
+            HStack {
+                Button(searching ? "Hľadám…" : "Nájsť zariadenia v sieti") {
+                    searching = true
+                    engine.discover(kind: kind) { r in found = r; searching = false }
+                }.disabled(searching)
+                ForEach(found, id: \.self) { f in
+                    Button(f) { udid = f }.font(.caption)
+                }
+            }
+            List {
+                ForEach(engine.config.devices) { d in
+                    HStack {
+                        Toggle("", isOn: Binding(
+                            get: { d.enabled },
+                            set: { v in if let i = engine.config.devices.firstIndex(of: d) { engine.config.devices[i].enabled = v } }
+                        )).labelsHidden()
+                        Image(systemName: d.kind == .iPhone ? "iphone" : "tv")
+                        VStack(alignment: .leading) {
+                            Text(d.name)
+                            Text(d.udid).font(.caption).foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        Button("Odstrániť") { engine.config.devices.removeAll { $0.id == d.id } }
+                    }
+                }
+            }
+        }
+        .padding(16)
+    }
+}
+
+struct SettingsView: View {
+    @EnvironmentObject var engine: Engine
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Obnovovať:")
+                    Picker("", selection: $engine.config.interval) {
+                        ForEach(RefreshInterval.allCases) { Text($0.title).tag($0) }
+                    }.labelsHidden().frame(width: 180)
+                }
+                Text("Aplikácie sa preinštalujú vždy po uplynutí intervalu, aj keď nevyšiel nový build.")
+                    .font(.caption).foregroundColor(.secondary)
+                Toggle("Spúšťať aplikáciu pri prihlásení", isOn: Binding(
+                    get: { engine.config.launchAtLogin },
+                    set: { engine.config.launchAtLogin = $0; LoginItem.set(enabled: $0) }
+                ))
+                field("GitHub token (voliteľné, proti limitu API)", $engine.config.githubToken)
+                field("Príkaz inštalácie – iPhone ({udid} {ipa})", $engine.config.iphoneInstallCommand)
+                field("Príkaz inštalácie – Apple TV ({udid} {ipa})", $engine.config.appleTVInstallCommand)
+                field("Hľadanie iPhone v sieti", $engine.config.iphoneDiscoverCommand)
+                field("Hľadanie Apple TV v sieti", $engine.config.appleTVDiscoverCommand)
+                field("Podpis pred inštaláciou (voliteľné, {ipa} {out})", $engine.config.signCommand)
+                Text("Potrebné nástroje: brew install libimobiledevice ideviceinstaller zsign  ·  pip3 install pymobiledevice3")
+                    .font(.caption).foregroundColor(.secondary)
+            }.padding(16)
+        }
+    }
+
+    func field(_ title: String, _ b: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption).foregroundColor(.secondary)
+            TextField("", text: b)
+        }
+    }
+}

@@ -1,0 +1,3 @@
+import SwiftUI
+
+IPALoaderApp.main()
