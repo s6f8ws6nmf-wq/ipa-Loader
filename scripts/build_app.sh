@@ -28,7 +28,7 @@ libswiftNaturalLanguage libswiftSceneKit libswiftSpriteKit libswiftVision libswi
 TOOLCHAIN_LIB="$(dirname "$(dirname "$(xcrun --find swift)")")/lib"
 deps() { for a in x86_64 arm64; do otool -arch "$a" -L "$1" | tail -n +2 | awk '{print $1}'; done | sort -u; }
 echo "Závislosti IPALoader:"; deps "$EXE"
-needed=$(deps "$EXE" | grep '^@rpath/libswift' | sed 's#@rpath/##; s#\.dylib##' | sort -u)
+needed=$(deps "$EXE" | { grep '^@rpath/libswift' || true; } | sed 's#@rpath/##; s#\.dylib##' | sort -u)
 for lib in $needed; do
   if echo "$BIGSUR_SWIFT" | tr ' ' '\n' | grep -qx "$lib"; then continue; fi
   src=$(find "$TOOLCHAIN_LIB" -path "*swift-5.*/macosx/$lib.dylib" 2>/dev/null | sort | tail -1)
@@ -62,7 +62,7 @@ for dep in $(deps "$EXE"); do
       if echo "$BIGSUR_SWIFT" | tr ' ' '\n' | grep -qx "$n"; then :; else
         # povolené len ak je slabo pripojená a appka z nej nepoužíva ani jeden symbol
         used=$(for a in x86_64 arm64; do nm -arch "$a" -m "$EXE" 2>/dev/null | grep -c "(from $n)" || true; done | paste -sd+ - | bc)
-        weak=$(otool -l "$EXE" | grep -B1 -A3 "name $dep" | grep -c LC_LOAD_WEAK_DYLIB || true)
+        weak=$(otool -l "$EXE" | grep -B2 "name $dep " | grep -c LC_LOAD_WEAK_DYLIB || true)
         if [ "$used" = "0" ] && [ "$weak" != "0" ]; then echo "OK: $n je slabo pripojená a nepoužitá"; else
         echo "CHYBA: $dep na macOS 11 neexistuje (symbolov: $used, weak: $weak)" >&2; exit 1; fi
       fi ;;
