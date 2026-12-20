@@ -164,10 +164,10 @@ final class Engine {
             let r = Engine.scan(kind: kind, command: cmd)
             var msg = ""
             if let e = r.error { msg = "Chyba: " + e }
-            else if r.skip && kind == .appleTV { msg = "Apple TV sa automaticky hľadať nedá – zadaj jeho identifikátor ručne." }
+            
             else if r.skip { msg = "Hľadanie nie je dostupné – zadaj UDID ručne." }
             else if r.ids.isEmpty {
-                msg = "Nič sa nenašlo. iPhone musí byť odomknutý a spárovaný s týmto Macom (raz káblom, „Dôverovať“). Pre Wi‑Fi zapni vo Finderi pri iPhone „Zobraziť pri pripojení cez Wi‑Fi“; Mac a iPhone musia byť v rovnakej sieti."
+                msg = "Nič sa nenašlo. iPhone musí byť odomknutý a spárovaný s týmto Macom (raz káblom, „Dôverovať“). Pre Wi‑Fi zapni vo Finderi pri iPhone „Zobraziť pri pripojení cez Wi‑Fi“; Mac a zariadenie musia byť v rovnakej sieti. Apple TV musí byť s Macom spárovaná."
             } else { msg = "Nájdené: " + r.labels.joined(separator: ", ") + ". Klikni na UDID, aby sa vyplnilo." }
             DispatchQueue.main.async { completion(r.ids, msg) }
         }

@@ -69,13 +69,14 @@ struct Config: Codable {
         loginItemConfigured = try c.decodeIfPresent(Bool.self, forKey: .loginItemConfigured) ?? loginItemConfigured
         iphoneInstallCommand = try c.decodeIfPresent(String.self, forKey: .iphoneInstallCommand) ?? iphoneInstallCommand
         if iphoneInstallCommand == Config.oldDefaultInstall { iphoneInstallCommand = Config.appleIDInstall }
-        if iphoneDiscoverCommand == "idevice_id -n" { iphoneDiscoverCommand = "builtin" }
-        if appleTVDiscoverCommand.hasPrefix("pymobiledevice3 usbmux") { appleTVDiscoverCommand = "" }
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? true
         appleTVInstallCommand = try c.decodeIfPresent(String.self, forKey: .appleTVInstallCommand) ?? appleTVInstallCommand
         signCommand = try c.decodeIfPresent(String.self, forKey: .signCommand) ?? signCommand
         iphoneDiscoverCommand = try c.decodeIfPresent(String.self, forKey: .iphoneDiscoverCommand) ?? iphoneDiscoverCommand
+        if iphoneDiscoverCommand == "idevice_id -n" { iphoneDiscoverCommand = "builtin" }
         appleTVDiscoverCommand = try c.decodeIfPresent(String.self, forKey: .appleTVDiscoverCommand) ?? appleTVDiscoverCommand
+        if appleTVDiscoverCommand.hasPrefix("pymobiledevice3 usbmux") || appleTVDiscoverCommand.isEmpty { appleTVDiscoverCommand = "builtin" }
+        if appleTVInstallCommand.hasPrefix("pymobiledevice3 apps install") { appleTVInstallCommand = Config.appleIDInstall }
     }
     var sources: [SourceLink] = []
     var devices: [Device] = []
@@ -87,13 +88,13 @@ struct Config: Codable {
     var autoUpdate: Bool = true
     /// {udid} {ipa} {name}
     var iphoneInstallCommand: String = Config.appleIDInstall
-    var appleTVInstallCommand: String = "pymobiledevice3 apps install --udid {udid} {ipa}"
+    var appleTVInstallCommand: String = Config.appleIDInstall
     /// Voliteľné podpísanie pred inštaláciou, napr.
     /// zsign -k ~/cert/key.p12 -p heslo -m ~/cert/app.mobileprovision -o {out} {ipa}
     var signCommand: String = ""
     /// Príkaz, ktorý vypíše UDID zariadení v sieti, jedno na riadok
     var iphoneDiscoverCommand: String = "builtin"
-    var appleTVDiscoverCommand: String = ""
+    var appleTVDiscoverCommand: String = "builtin"
 }
 
 struct IPAItem: Hashable {

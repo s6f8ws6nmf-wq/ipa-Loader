@@ -43,7 +43,7 @@ final class DevicesTab: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         let searchRow = UI.row([searchButton, foundPopup])
 
         let title = UI.label("Zariadenia", bold: true)
-        let help = UI.wrapping("iPhone spáruj raz káblom (na iPhone ťukni „Dôverovať“) a vo Finderi pri iPhone zapni „Zobraziť tento iPhone pri pripojení cez Wi‑Fi“. Mac a iPhone musia byť v rovnakej sieti. Žiadne ďalšie nástroje netreba.")
+        let help = UI.wrapping("iPhone spáruj raz káblom (na iPhone ťukni „Dôverovať“) a vo Finderi pri iPhone zapni „Zobraziť tento iPhone pri pripojení cez Wi‑Fi“. Mac a iPhone musia byť v rovnakej sieti. Apple TV sa nájde rovnako, ak je s Macom spárovaná. Žiadne ďalšie nástroje netreba.")
         let header = UI.column([title, help, inputRow, searchRow, message], spacing: 8)
         UI.fullWidth([help, inputRow, message], in: header)
         view.addSubview(header); view.addSubview(scroll)
