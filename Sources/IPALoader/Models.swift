@@ -70,6 +70,7 @@ struct Config: Codable {
         iphoneInstallCommand = try c.decodeIfPresent(String.self, forKey: .iphoneInstallCommand) ?? iphoneInstallCommand
         if iphoneInstallCommand == Config.oldDefaultInstall { iphoneInstallCommand = Config.appleIDInstall }
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? true
+        anisetteURL = try c.decodeIfPresent(String.self, forKey: .anisetteURL) ?? ""
         appleTVInstallCommand = try c.decodeIfPresent(String.self, forKey: .appleTVInstallCommand) ?? appleTVInstallCommand
         signCommand = try c.decodeIfPresent(String.self, forKey: .signCommand) ?? signCommand
         iphoneDiscoverCommand = try c.decodeIfPresent(String.self, forKey: .iphoneDiscoverCommand) ?? iphoneDiscoverCommand
@@ -86,6 +87,8 @@ struct Config: Codable {
     var launchAtLogin: Bool = true
     var loginItemConfigured: Bool = false
     var autoUpdate: Bool = true
+    /// Anisette server pre prihlásenie Apple ID (prázdne = predvolený)
+    var anisetteURL: String = ""
     /// {udid} {ipa} {name}
     var iphoneInstallCommand: String = Config.appleIDInstall
     var appleTVInstallCommand: String = Config.appleIDInstall

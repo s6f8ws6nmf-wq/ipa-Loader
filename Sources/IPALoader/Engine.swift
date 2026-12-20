@@ -6,7 +6,12 @@ extension Notification.Name {
 
 final class Engine {
     static let shared = Engine()
-    var config: Config { didSet { Store.save(config); notify() } }
+    var config: Config { didSet { Store.save(config); Engine.applyEnv(config); notify() } }
+
+    static func applyEnv(_ c: Config) {
+        let u = c.anisetteURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        Shell.extraEnv = u.isEmpty ? [:] : ["PLUME_ANISETTE_URL": u]
+    }
     var log: [String] = [] { didSet { notify() } }
     var running = false { didSet { notify() } }
     var progress: String = "" { didSet { notify() } }
@@ -30,6 +35,7 @@ final class Engine {
 
     init() {
         config = Store.load()
+        Engine.applyEnv(config)
     }
 
     // MARK: plánovač
@@ -132,7 +138,12 @@ final class Engine {
                 let cmd = Shell.fill(tpl, values: ["udid": d.udid, "ipa": file.path, "name": item.name])
                 let r = Shell.run(cmd)
                 if r.status == 0 { append("✓ \(item.name) → \(d.name)") }
-                else { append("✗ \(item.name) → \(d.name): \(r.output.suffix(300))"); failures += 1 }
+                else {
+                    var why = String(r.output.suffix(300))
+                    if r.output.contains("No account selected") { why = "nie si prihlásený Apple ID – prihlás sa v Nastaveniach (Podpisovanie cez Apple ID)." }
+                    else if r.output.contains("503") { why = "server Applu odmietol prihlásenie (503). Skús to neskôr alebo zmeň anisette server v Nastaveniach." }
+                    append("✗ \(item.name) → \(d.name): \(why)"); failures += 1
+                }
             }
         }
         append(failures == 0 ? "Hotovo." : "Hotovo, \(failures) chýb.")

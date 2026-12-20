@@ -17,6 +17,7 @@ final class SettingsTab: NSObject, NSTextFieldDelegate {
     private var logoutButton: NSButton!
 
     private let textSettings: [(title: String, key: WritableKeyPath<Config, String>)] = [
+        ("Anisette server pre prihlásenie (prázdne = predvolený; pri chybe 503 skús napr. https://ani.sidestore.io)", \Config.anisetteURL),
         ("GitHub token (voliteľné, proti limitu API)", \Config.githubToken),
         ("Príkaz inštalácie – iPhone ({udid} {ipa})", \Config.iphoneInstallCommand),
         ("Príkaz inštalácie – Apple TV ({udid} {ipa})", \Config.appleTVInstallCommand),
@@ -156,7 +157,9 @@ final class SettingsTab: NSObject, NSTextFieldDelegate {
         let email = appleIDField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !email.isEmpty else { updateStatus.stringValue = ""; NSSound.beep(); return }
         let bin = (Bundle.main.resourcePath ?? "") + "/bin/plumesign"
-        Shell.inTerminal("\(Shell.quote(bin)) account login -u \(Shell.quote(email))")
+        let u = engine.config.anisetteURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix = u.isEmpty ? "" : "PLUME_ANISETTE_URL=\(Shell.quote(u)) "
+        Shell.inTerminal("clear; \(prefix)\(Shell.quote(bin)) account login -u \(Shell.quote(email))")
     }
 
     @objc func logoutAppleID() {

@@ -1,6 +1,14 @@
 import Foundation
 
 enum Shell {
+    private static let envLock = NSLock()
+    private static var _extraEnv: [String: String] = [:]
+    /// Doplnkové premenné prostredia pre spúšťané nástroje (napr. PLUME_ANISETTE_URL).
+    static var extraEnv: [String: String] {
+        get { envLock.lock(); defer { envLock.unlock() }; return _extraEnv }
+        set { envLock.lock(); _extraEnv = newValue; envLock.unlock() }
+    }
+
     static func quote(_ s: String) -> String {
         "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
@@ -16,6 +24,7 @@ enum Shell {
         let userBins = "\(home)/.local/bin:\(home)/Library/Python/3.9/bin:\(home)/Library/Python/3.10/bin:\(home)/Library/Python/3.11/bin:\(home)/Library/Python/3.12/bin"
         let bundled = (Bundle.main.resourcePath ?? "") + "/bin"
         env["PATH"] = "\(bundled):\(extra):\(userBins):" + (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
+        for (k, v) in extraEnv { env[k] = v }
         p.environment = env
         let pipe = Pipe()
         p.standardOutput = pipe
