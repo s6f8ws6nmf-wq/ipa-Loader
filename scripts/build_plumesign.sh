@@ -30,6 +30,27 @@ old = "anisette_url_v3: DEFAULT_ANISETTE_URL_V3.to_string(),"
 new = "anisette_url_v3: std::env::var(\"PLUME_ANISETTE_URL\").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| DEFAULT_ANISETTE_URL_V3.to_string()),"
 assert old in s, "anisette patch failed"
 lib.write_text(s.replace(old, new))
+login = root / "crates/plume_core/src/auth/account/login.rs"
+s = login.read_text()
+old = """        let hashed_password = Sha256::digest(password.as_bytes());
+
+        let mut password_buf = [0u8; 32];
+        pbkdf2::pbkdf2::<hmac::Hmac<Sha256>>(
+            &hashed_password,"""
+new = """        let hashed_password = Sha256::digest(password.as_bytes());
+        // Apple pri novších/zmenených heslách vyberie protokol s2k_fo – vtedy sa do PBKDF2 posiela hash v hex tvare
+        let sp = res.get("sp").and_then(|v| v.as_string()).unwrap_or("s2k").to_string();
+        let hashed_input: Vec<u8> = if sp == "s2k_fo" {
+            hashed_password.iter().map(|b| format!("{:02x}", b)).collect::<String>().into_bytes()
+        } else {
+            hashed_password.to_vec()
+        };
+
+        let mut password_buf = [0u8; 32];
+        pbkdf2::pbkdf2::<hmac::Hmac<Sha256>>(
+            &hashed_input,"""
+assert old in s, "s2k_fo patch failed"
+login.write_text(s.replace(old, new))
 print("plumesign patched")
 PY
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
