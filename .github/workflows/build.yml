@@ -7,14 +7,20 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Cache plumesign
+        id: plumecache
+        uses: actions/cache@v4
+        with:
+          path: Resources/bin/plumesign
+          key: plumesign-${{ hashFiles('scripts/build_plumesign.sh') }}
       - name: Build plumesign (Apple ID signer)
+        if: steps.plumecache.outputs.cache-hit != 'true'
         continue-on-error: true
         run: ./scripts/build_plumesign.sh
       - run: ./scripts/build_app.sh
         env:
           BUILD_NUMBER: ${{ github.run_number }}
       - name: Self test (render all screens)
-        continue-on-error: true
         run: |
           build/IPALoader.app/Contents/MacOS/IPALoader --selftest > selftest.log 2>&1 &
           pid=$!

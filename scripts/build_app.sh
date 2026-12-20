@@ -2,7 +2,7 @@
 # Zostaví IPALoader.app – universal (Intel + Apple Silicon), beží na macOS 11 Big Sur a novších.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-ARCHS="--arch arm64 --arch x86_64"
+ARCHS="--arch arm64 --arch x86_64 -Xlinker -dead_strip_dylibs"
 swift build -c release $ARCHS
 BIN=$(swift build -c release $ARCHS --show-bin-path)/IPALoader
 APP=build/IPALoader.app
@@ -60,7 +60,12 @@ for dep in $(deps "$EXE"); do
     /usr/lib/swift/*)
       n=$(basename "$dep" .dylib)
       if echo "$BIGSUR_SWIFT" | tr ' ' '\n' | grep -qx "$n"; then :; else
-        echo "CHYBA: $dep na macOS 11 neexistuje" >&2; exit 1; fi ;;
+        # povolené len ak je slabo pripojená a appka z nej nepoužíva ani jeden symbol
+        used=$(for a in x86_64 arm64; do nm -arch "$a" -m "$EXE" 2>/dev/null | grep -c "(from $n)" || true; done | paste -sd+ - | bc)
+        weak=$(otool -l "$EXE" | grep -B1 -A3 "name $dep" | grep -c LC_LOAD_WEAK_DYLIB || true)
+        if [ "$used" = "0" ] && [ "$weak" != "0" ]; then echo "OK: $n je slabo pripojená a nepoužitá"; else
+        echo "CHYBA: $dep na macOS 11 neexistuje (symbolov: $used, weak: $weak)" >&2; exit 1; fi
+      fi ;;
     /usr/lib/*|/System/Library/*) ;;
     @rpath/*)
       n=$(basename "$dep" .dylib)
