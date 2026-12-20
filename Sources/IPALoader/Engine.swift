@@ -8,6 +8,14 @@ final class Engine {
     static let shared = Engine()
     var config: Config { didSet { Store.save(config); Engine.applyEnv(config); notify() } }
 
+    /// Z výstupu nástroja vyberie podstatné riadky (bez DEBUG šumu), aby bolo vidno skutočnú chybu.
+    static func errorText(_ out: String) -> String {
+        let lines = out.split(separator: "\n").map(String.init).filter { !$0.contains(" DEBUG ") && !$0.contains(" TRACE ") }
+        let errs = lines.filter { $0.localizedCaseInsensitiveContains("error") || $0.contains("panicked") }
+        let pick = (errs.isEmpty ? Array(lines.suffix(3)) : Array(errs.suffix(3))).joined(separator: " | ")
+        return pick.isEmpty ? String(out.suffix(400)) : String(pick.suffix(600))
+    }
+
     static func applyEnv(_ c: Config) {
         let u = c.anisetteURL.trimmingCharacters(in: .whitespacesAndNewlines)
         Shell.extraEnv = u.isEmpty ? [:] : ["PLUME_ANISETTE_URL": u]
@@ -139,9 +147,9 @@ final class Engine {
                 let r = Shell.run(cmd)
                 if r.status == 0 { append("✓ \(item.name) → \(d.name)") }
                 else {
-                    var why = String(r.output.suffix(300))
+                    var why = Engine.errorText(r.output)
                     if r.output.contains("No account selected") { why = "nie si prihlásený Apple ID – prihlás sa v Nastaveniach (Podpisovanie cez Apple ID)." }
-                    else if r.output.contains("503") { why = "server Applu odmietol prihlásenie (503). Skús to neskôr alebo zmeň anisette server v Nastaveniach." }
+                    else if r.output.range(of: "(status|HTTP|code)[^0-9]{0,4}503", options: .regularExpression) != nil { why += "  → Server Applu vrátil 503 (skús iný anisette server v Nastaveniach)." }
                     append("✗ \(item.name) → \(d.name): \(why)"); failures += 1
                 }
             }
