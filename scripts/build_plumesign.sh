@@ -51,6 +51,12 @@ new = """        let hashed_password = Sha256::digest(password.as_bytes());
             &hashed_input,"""
 assert old in s, "s2k_fo patch failed"
 login.write_text(s.replace(old, new))
+dev = root / "crates/plume_utils/src/device.rs"
+s = dev.read_text()
+old = ".find(|d| d.device_id.to_string() == device_id)"
+new = ".find(|d| d.udid.eq_ignore_ascii_case(device_id) || d.device_id.to_string() == device_id)"
+assert old in s, "udid patch failed"
+dev.write_text(s.replace(old, new))
 print("plumesign patched")
 PY
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
