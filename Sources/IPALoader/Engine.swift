@@ -72,7 +72,10 @@ final class Engine: ObservableObject {
             let cmd = d.kind == .iPhone ? cfg.iphoneDiscoverCommand : cfg.appleTVDiscoverCommand
             setProgress("Hľadám \(d.name)…")
             let r = Shell.run(cmd, timeout: 60)
-            if r.output.contains(d.udid) { online.append(d); append("✓ \(d.name) je v sieti") }
+            if r.status == 127 {
+                // nástroj na hľadanie nie je nainštalovaný – skúsime inštaláciu priamo
+                online.append(d); append("? \(d.name): hľadanie nie je k dispozícii, skúšam priamu inštaláciu")
+            } else if r.output.contains(d.udid) { online.append(d); append("✓ \(d.name) je v sieti") }
             else { append("✗ \(d.name) nie je v sieti (preskakujem)") }
         }
         guard !online.isEmpty else { append("Žiadne zariadenie nie je dostupné, skúsim znova o 15 min."); return false }

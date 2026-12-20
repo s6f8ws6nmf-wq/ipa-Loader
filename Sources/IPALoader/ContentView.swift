@@ -165,6 +165,7 @@ struct DevicesView: View {
 
 struct SettingsView: View {
     @EnvironmentObject var engine: Engine
+    @State private var appleID = ""
 
     var body: some View {
         ScrollView {
@@ -181,6 +182,20 @@ struct SettingsView: View {
                     get: { engine.config.launchAtLogin },
                     set: { engine.config.launchAtLogin = $0; LoginItem.set(enabled: $0) }
                 ))
+                Text("Podpisovanie cez Apple ID").font(.headline)
+                Text(Shell.bundledSigner
+                     ? "Podpis a inštaláciu robí vstavaný nástroj plumesign (open-source). Prihlás sa raz – zadáš Apple ID, heslo a 2FA kód v Termináli. Platnosť podpisu je 7 dní, preto sa appky obnovujú podľa intervalu."
+                     : "Vstavaný nástroj plumesign v tejto verzii chýba – použi príkaz podpisu nižšie (napr. zsign).")
+                    .font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    TextField("Apple ID e-mail", text: $appleID).frame(width: 220)
+                    Button("Prihlásiť (otvorí Terminál)") {
+                        let bin = (Bundle.main.resourcePath ?? "") + "/bin/plumesign"
+                        Shell.inTerminal("\(Shell.quote(bin)) account login -u \(Shell.quote(appleID))")
+                    }.disabled(!Shell.bundledSigner || appleID.isEmpty)
+                    Button("Odhlásiť") { _ = Shell.run("plumesign account logout") }
+                        .disabled(!Shell.bundledSigner)
+                }
                 field("GitHub token (voliteľné, proti limitu API)", $engine.config.githubToken)
                 field("Príkaz inštalácie – iPhone ({udid} {ipa})", $engine.config.iphoneInstallCommand)
                 field("Príkaz inštalácie – Apple TV ({udid} {ipa})", $engine.config.appleTVInstallCommand)

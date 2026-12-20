@@ -9,6 +9,9 @@ rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/IPALoader"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+if [ -f Resources/bin/plumesign ]; then
+  mkdir -p "$APP/Contents/Resources/bin" && cp Resources/bin/plumesign "$APP/Contents/Resources/bin/plumesign"
+fi
 codesign --force --deep --sign - "$APP"
 cd build && ditto -c -k --keepParent IPALoader.app IPALoader.zip
 echo "Hotovo: build/IPALoader.app, build/IPALoader.zip"

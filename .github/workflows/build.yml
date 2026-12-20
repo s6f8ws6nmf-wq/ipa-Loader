@@ -7,6 +7,9 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Build plumesign (Apple ID signer)
+        continue-on-error: true
+        run: ./scripts/build_plumesign.sh
       - run: ./scripts/build_app.sh
       - uses: actions/upload-artifact@v4
         with: { name: IPALoader-macOS, path: build/IPALoader.zip }

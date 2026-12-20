@@ -14,7 +14,8 @@ enum Shell {
         let extra = "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/Library/Frameworks/Python.framework/Versions/Current/bin"
         let home = NSHomeDirectory()
         let userBins = "\(home)/.local/bin:\(home)/Library/Python/3.9/bin:\(home)/Library/Python/3.10/bin:\(home)/Library/Python/3.11/bin:\(home)/Library/Python/3.12/bin"
-        env["PATH"] = "\(extra):\(userBins):" + (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
+        let bundled = (Bundle.main.resourcePath ?? "") + "/bin"
+        env["PATH"] = "\(bundled):\(extra):\(userBins):" + (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
         p.environment = env
         let pipe = Pipe()
         p.standardOutput = pipe
@@ -43,5 +44,20 @@ enum Shell {
         var s = template
         for (k, v) in values { s = s.replacingOccurrences(of: "{\(k)}", with: quote(v)) }
         return s
+    }
+}
+
+extension Shell {
+    static var bundledSigner: Bool {
+        FileManager.default.isExecutableFile(atPath: (Bundle.main.resourcePath ?? "") + "/bin/plumesign")
+    }
+    /// Spustí príkaz v Termináli (pre prihlásenie Apple ID vrátane 2FA kódu).
+    static func inTerminal(_ command: String) {
+        let esc = command.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        let script = "tell application \"Terminal\"\nactivate\ndo script \"\(esc)\"\nend tell"
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        p.arguments = ["-e", script]
+        try? p.run()
     }
 }

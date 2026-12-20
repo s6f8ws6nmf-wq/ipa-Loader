@@ -17,8 +17,11 @@ pip3 install pymobiledevice3
 - Apple TV: spáruj cez `pymobiledevice3` (tvOS 17+ vyžaduje tunel; presné príkazy si uprav v Nastaveniach).
 - Príkazy inštalácie, hľadania zariadení a podpisu sú v **Nastaveniach** editovateľné (`{udid}`, `{ipa}`, `{out}`).
 
+## Podpisovanie cez Apple ID
+Appka obsahuje open-source nástroj [plumesign](https://github.com/khcrysalis/Impactor) (MIT; súčasť projektu Impactor), ktorý robí to isté čo Sideloadly: prihlási sa Apple ID, vyžiada bezplatný certifikát a profil, podpíše `.ipa` a nainštaluje ju do iPhonu. V Nastaveniach klikni **Prihlásiť** (zadáš heslo a 2FA kód v Termináli, appka heslo nevidí ani neukladá). Podpis platí 7 dní, bezplatný účet má limit 3 aktívne appky – obnova podľa intervalu to rieši. Apple TV zatiaľ ostáva cez `pymobiledevice3`.
+
 ## Dôležité obmedzenie
-Aplikácia nepodpisuje cez Apple ID (to robí Sideloadly vlastným uzavretým kódom). Podporuje: už podpísané IPA, IPA podpísané tvojím certifikátom cez `zsign` (príkaz v Nastaveniach), alebo TrollStore/jailbreak. Predvolené príkazy inštalácie som nemohol otestovať na reálnom zariadení – skontroluj ich výstup v zázname.
+Apple TV (tvOS) nemá overené podpisovanie cez Apple ID. Pre iPhone ide o nepodpísané aj podpísané IPA; vlastný príkaz podpisu (napr. `zsign`) sa dá nastaviť v Nastaveniach. Predvolené príkazy inštalácie som nemohol otestovať na reálnom zariadení – skontroluj ich výstup v zázname.
 
 ## Build
 `./scripts/build_app.sh` na Macu (Xcode/Swift 5.3+) → `build/IPALoader.app`. GitHub Actions workflow `Build` vyrobí `IPALoader.zip` ako artifact. Ikonu generuje `scripts/make_icon.py`.
