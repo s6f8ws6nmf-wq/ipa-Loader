@@ -57,6 +57,8 @@ struct Config: Codable {
     /// mac-ani.jkcoxson.com vracal od Applu chybu 503; ani.sidestore.io funguje
     static let defaultAnisette = "https://ani.sidestore.io"
     static let appleIDInstall = "plumesign sign -p {ipa} --apple-id --register-and-install --udid {udid}"
+    /// Apple TV potrebuje tvOS provisioning profil
+    static let appleTVInstall = "PLUME_PLATFORM=tvos plumesign sign -p {ipa} --apple-id --register-and-install --udid {udid}"
     static let oldDefaultInstall = "ideviceinstaller -u {udid} -n -i {ipa}"
     init() {}
     init(from decoder: Decoder) throws {
@@ -80,7 +82,7 @@ struct Config: Codable {
         if iphoneDiscoverCommand == "idevice_id -n" { iphoneDiscoverCommand = "builtin" }
         appleTVDiscoverCommand = try c.decodeIfPresent(String.self, forKey: .appleTVDiscoverCommand) ?? appleTVDiscoverCommand
         if appleTVDiscoverCommand.hasPrefix("pymobiledevice3 usbmux") || appleTVDiscoverCommand.isEmpty { appleTVDiscoverCommand = "builtin" }
-        if appleTVInstallCommand.hasPrefix("pymobiledevice3 apps install") { appleTVInstallCommand = Config.appleIDInstall }
+        if appleTVInstallCommand.hasPrefix("pymobiledevice3 apps install") || appleTVInstallCommand == Config.appleIDInstall { appleTVInstallCommand = Config.appleTVInstall }
     }
     var sources: [SourceLink] = []
     var devices: [Device] = []
@@ -94,7 +96,7 @@ struct Config: Codable {
     var anisetteURL: String = Config.defaultAnisette
     /// {udid} {ipa} {name}
     var iphoneInstallCommand: String = Config.appleIDInstall
-    var appleTVInstallCommand: String = Config.appleIDInstall
+    var appleTVInstallCommand: String = Config.appleTVInstall
     /// Voliteľné podpísanie pred inštaláciou, napr.
     /// zsign -k ~/cert/key.p12 -p heslo -m ~/cert/app.mobileprovision -o {out} {ipa}
     var signCommand: String = ""

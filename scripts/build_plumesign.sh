@@ -57,6 +57,23 @@ old = ".find(|d| d.device_id.to_string() == device_id)"
 new = ".find(|d| d.udid.eq_ignore_ascii_case(device_id) || d.device_id.to_string() == device_id)"
 assert old in s, "udid patch failed"
 dev.write_text(s.replace(old, new))
+ses = root / "crates/plume_core/src/developer/session.rs"
+s = ses.read_text()
+old = """            Value::String(Uuid::new_v4().to_string().to_uppercase()),
+        );
+
+        let request_builder = self.client.post(url).headers(headers);"""
+new = """            Value::String(Uuid::new_v4().to_string().to_uppercase()),
+        );
+        // Apple TV: požiadavky na Apple Developer musia niesť platformu tvOS (inak príde iOS profil)
+        if std::env::var("PLUME_PLATFORM").map(|v| v.eq_ignore_ascii_case("tvos")).unwrap_or(false) {
+            body.insert("DTDK_Platform".into(), Value::String("tvos".into()));
+            body.insert("subPlatform".into(), Value::String("tvOS".into()));
+        }
+
+        let request_builder = self.client.post(url).headers(headers);"""
+assert old in s, "tvos patch failed"
+ses.write_text(s.replace(old, new))
 print("plumesign patched")
 PY
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
