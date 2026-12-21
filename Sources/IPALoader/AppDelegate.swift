@@ -1,5 +1,27 @@
 import AppKit
 
+/// Okno, v ktorom fungujú Cmd+C/V/X/A/Z/W aj bez viditeľného menu (appka žije len v hornej lište).
+final class EditingWindow: NSWindow {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.type == .keyDown, event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.shift) == .command,
+           let key = event.charactersIgnoringModifiers?.lowercased() {
+            let shift = event.modifierFlags.contains(.shift)
+            var action: Selector?
+            switch key {
+            case "x": action = #selector(NSText.cut(_:))
+            case "c": action = #selector(NSText.copy(_:))
+            case "v": action = #selector(NSText.paste(_:))
+            case "a": action = #selector(NSText.selectAll(_:))
+            case "z": action = shift ? Selector(("redo:")) : Selector(("undo:"))
+            case "w": performClose(nil); return true
+            default: break
+            }
+            if let a = action, NSApp.sendAction(a, to: nil, from: self) { return true }
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
 final class MainWindowController: NSObject, NSWindowDelegate {
     let window: NSWindow
     let tabView = NSTabView()
@@ -9,7 +31,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     let settings = SettingsTab()
 
     override init() {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 620),
+        window = EditingWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 620),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
         super.init()
@@ -59,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var activity: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.regular)       // ikona v Docku
+        NSApp.setActivationPolicy(.accessory)     // bez ikony v Docku – všetko je v hornej lište
         buildMainMenu()
         main = MainWindowController()
 
@@ -213,11 +235,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let open = NSMenuItem(title: "Otvoriť IPA Loader…", action: #selector(openWindow), keyEquivalent: "")
         open.target = self
         menu.addItem(open)
+        let settingsItem = NSMenuItem(title: "Nastavenia…", action: #selector(showSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+        let aboutItem = NSMenuItem(title: "O aplikácii IPA Loader", action: #selector(showAbout), keyEquivalent: "")
+        aboutItem.target = self
+        menu.addItem(aboutItem)
         let upd = NSMenuItem(title: "Skontrolovať aktualizácie", action: #selector(checkUpdate), keyEquivalent: "")
         upd.target = self
         menu.addItem(upd)
         menu.addItem(.separator())
-        let quit = NSMenuItem(title: "Ukončiť", action: #selector(quitApp), keyEquivalent: "")
+        let quit = NSMenuItem(title: "Ukončiť IPA Loader", action: #selector(quitApp), keyEquivalent: "q")
         quit.target = self
         menu.addItem(quit)
         item.menu = menu
