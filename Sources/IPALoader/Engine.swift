@@ -54,14 +54,32 @@ final class Engine {
         timer = Timer.scheduledTimer(withTimeInterval: 15 * 60, repeats: true) { [weak self] _ in self?.checkDue() }
     }
 
-    var nextDue: Date? {
-        guard let last = config.lastSuccess else { return nil }
+    /// Kedy je zariadenie na rade (nil = hneď, ešte nebolo obnovené).
+    func due(for d: Device) -> Date? {
+        guard let last = config.deviceLastSuccess[d.id.uuidString] ?? config.lastSuccess else { return nil }
         return last.addingTimeInterval(config.interval.seconds)
+    }
+
+    /// Najbližší termín obnovy spomedzi zariadení.
+    var nextDue: Date? {
+        let devs = config.devices.filter { $0.enabled }
+        guard !devs.isEmpty else { return nil }
+        return devs.map { due(for: $0) ?? .distantPast }.min()
     }
 
     func checkDue() {
         guard !running else { return }
-        if let due = nextDue, due > Date() { return }
+        let devs = config.devices.filter { $0.enabled }
+        if !devs.isEmpty, let due = nextDue, due > Date() { return }
+        run(force: false)
+    }
+
+    /// Zariadenie sa objavilo (kábel alebo Wi‑Fi) – ak je na rade, obnov hneď.
+    func deviceAppeared(_ udid: String) {
+        guard let d = config.devices.first(where: { $0.enabled && $0.udid.caseInsensitiveCompare(udid) == .orderedSame }) else { return }
+        if let due = due(for: d), due > Date() { return }
+        guard !running else { return }
+        append("\(d.name) sa pripojil – spúšťam obnovu")
         run(force: false)
     }
 
@@ -73,9 +91,15 @@ final class Engine {
         let cfg = config
         queue.async { [weak self] in
             guard let self = self else { return }
-            let ok = self.perform(cfg)
+            let done = self.perform(cfg, force: force)
             DispatchQueue.main.async {
-                if ok { self.config.lastSuccess = Date() }
+                if !done.isEmpty {
+                    var c = self.config
+                    let now = Date()
+                    for id in done { c.deviceLastSuccess[id.uuidString] = now }
+                    c.lastSuccess = now
+                    self.config = c
+                }
                 self.running = false
                 self.progress = ""
             }
@@ -90,12 +114,18 @@ final class Engine {
     private func setProgress(_ s: String) { DispatchQueue.main.async { self.progress = s } }
     private static let fmt: DateFormatter = { let f = DateFormatter(); f.dateFormat = "dd.MM. HH:mm:ss"; return f }()
 
-    /// Vráti true, ak sa podarilo nainštalovať aspoň niečo a nič nezlyhalo kvôli nedostupnému zariadeniu.
-    private func perform(_ cfg: Config) -> Bool {
-        let devices = cfg.devices.filter { $0.enabled }
-        guard !devices.isEmpty else { append("Žiadne zariadenia – pridaj iPhone/Apple TV v záložke Zariadenia."); return false }
+    /// Vráti zariadenia, ktoré sa podarilo celé obnoviť (bez chyby).
+    private func perform(_ cfg: Config, force: Bool) -> [UUID] {
+        let all = cfg.devices.filter { $0.enabled }
+        guard !all.isEmpty else { append("Žiadne zariadenia – pridaj iPhone/Apple TV v záložke Zariadenia."); return [] }
         let links = cfg.sources.filter { $0.enabled }
-        guard !links.isEmpty else { append("Žiadne zdroje – pridaj odkazy v záložke Zdroje."); return false }
+        guard !links.isEmpty else { append("Žiadne zdroje – pridaj odkazy v záložke Zdroje."); return [] }
+        let now = Date()
+        let devices = force ? all : all.filter { d in
+            guard let last = cfg.deviceLastSuccess[d.id.uuidString] ?? cfg.lastSuccess else { return true }
+            return last.addingTimeInterval(cfg.interval.seconds) <= now
+        }
+        guard !devices.isEmpty else { return [] }
 
         // 1) ktoré zariadenia sú teraz v sieti
         var online: [Device] = []
@@ -108,7 +138,7 @@ final class Engine {
                 online.append(d); append("✓ \(d.name) je v sieti")
             } else { append("✗ \(d.name) nie je v sieti (preskakujem)") }
         }
-        guard !online.isEmpty else { append("Žiadne zariadenie nie je dostupné, skúsim znova o 15 min."); return false }
+        guard !online.isEmpty else { append("Žiadne zariadenie nie je dostupné – obnovím ho hneď, ako sa pripojí (najneskôr o 15 min skúsim znova)."); return [] }
 
         // 2) vyriešiť zdroje
         let resolver = Resolver(token: cfg.githubToken)
@@ -119,13 +149,20 @@ final class Engine {
             if let e = r.error { append("⚠︎ \(e)") }
             items += r.items.map { var i = $0; i.sourceID = l.id; return i }
         }
-        guard !items.isEmpty else { append("Nenašli sa žiadne IPA súbory."); return false }
+        guard !items.isEmpty else { append("Nenašli sa žiadne IPA súbory."); return [] }
 
         // 3) stiahnuť a nainštalovať vždy znova (aj bez nového buildu)
         var failures = 0
+        var failed = Set<UUID>()
         for item in items {
             setProgress("Sťahujem \(item.name)")
-            guard var file = resolver.download(item) else { append("✗ Sťahovanie \(item.name) zlyhalo"); failures += 1; continue }
+            let allowedIDs = cfg.sources.first(where: { $0.id == item.sourceID })?.deviceIDs ?? []
+            let wanted = allowedIDs.isEmpty ? online : online.filter { allowedIDs.contains($0.id) }
+            if wanted.isEmpty { continue }
+            guard var file = resolver.download(item) else {
+                append("✗ Sťahovanie \(item.name) zlyhalo"); failures += 1
+                wanted.forEach { failed.insert($0.id) }; continue
+            }
             append("Stiahnuté: \(item.name) \(item.version)")
 
             if !cfg.signCommand.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -134,28 +171,26 @@ final class Engine {
                 let cmd = Shell.fill(cfg.signCommand, values: ["ipa": file.path, "out": out.path, "name": item.name])
                 let r = Shell.run(cmd)
                 if r.status == 0, FileManager.default.fileExists(atPath: out.path) { file = out }
-                else { append("✗ Podpis \(item.name) zlyhal: \(r.output.suffix(300))"); failures += 1; continue }
+                else { append("✗ Podpis \(item.name) zlyhal: \(r.output.suffix(300))"); failures += 1; wanted.forEach { failed.insert($0.id) }; continue }
             }
 
-            let allowed = cfg.sources.first(where: { $0.id == item.sourceID })?.deviceIDs ?? []
-            let targets = allowed.isEmpty ? online : online.filter { allowed.contains($0.id) }
-            if targets.isEmpty { append("— \(item.name): žiadne vybrané zariadenie nie je v sieti, preskakujem"); continue }
-            for d in targets {
+            for d in wanted {
                 setProgress("Inštalujem \(item.name) → \(d.name)")
                 let tpl = d.kind == .iPhone ? cfg.iphoneInstallCommand : cfg.appleTVInstallCommand
                 let cmd = Shell.fill(tpl, values: ["udid": d.udid, "ipa": file.path, "name": item.name])
-                let r = Shell.run(cmd)
+                let r = Shell.run(cmd, timeout: 300)
                 if r.status == 0 { append("✓ \(item.name) → \(d.name)") }
                 else {
                     var why = Engine.errorText(r.output)
                     if r.output.contains("No account selected") { why = "nie si prihlásený Apple ID – prihlás sa v Nastaveniach (Podpisovanie cez Apple ID)." }
+                    else if r.status == 15 || r.output.contains("socket io failed") || r.output.contains("Device ID") { why = "spojenie so zariadením sa prerušilo (iPhone zamknutý alebo mimo Wi‑Fi). Skúsim znova, keď sa objaví." }
                     else if r.output.range(of: "(status|HTTP|code)[^0-9]{0,4}503", options: .regularExpression) != nil { why += "  → Server Applu vrátil 503 (skús iný anisette server v Nastaveniach)." }
-                    append("✗ \(item.name) → \(d.name): \(why)"); failures += 1
+                    append("✗ \(item.name) → \(d.name): \(why)"); failures += 1; failed.insert(d.id)
                 }
             }
         }
-        append(failures == 0 ? "Hotovo." : "Hotovo, \(failures) chýb.")
-        return failures == 0
+        append(failures == 0 ? "Hotovo." : "Hotovo, \(failures) chýb – zariadenia s chybou skúsim znova o 15 min alebo hneď po pripojení.")
+        return online.map { $0.id }.filter { !failed.contains($0) }
     }
 
     // MARK: zisťovanie zariadení

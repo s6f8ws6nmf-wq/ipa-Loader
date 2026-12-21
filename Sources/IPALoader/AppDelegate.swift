@@ -65,6 +65,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if CommandLine.arguments.contains("--selftest") { runSelfTest(); return }
 
+        // Vždy len jedna kópia appky – dve kópie by si navzájom prepisovali nastavenia a obnovovali dvakrát.
+        let me = ProcessInfo.processInfo.processIdentifier
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "com.ipaloader.app")
+            .filter { $0.processIdentifier != me }
+        if !others.isEmpty {
+            if !CommandLine.arguments.contains("--background") {
+                DistributedNotificationCenter.default().postNotificationName(.init("com.ipaloader.app.show"), object: nil, userInfo: nil, deliverImmediately: true)
+                others.first?.activate(options: [.activateIgnoringOtherApps])
+            }
+            NSApp.terminate(nil); return
+        }
+        DistributedNotificationCenter.default().addObserver(forName: .init("com.ipaloader.app.show"), object: nil, queue: .main) { [weak self] _ in
+            self?.main.show()
+        }
+
         // Zabráni App Nap, aby plánovač bežal aj na pozadí
         activity = ProcessInfo.processInfo.beginActivity(
             options: [.background, .suddenTerminationDisabled, .automaticTerminationDisabled],
@@ -85,6 +100,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         engine.start()
+        // obnova hneď, ako sa iPhone / Apple TV objaví (kábel alebo Wi‑Fi), nie až pri ďalšej kontrole
+        Usbmuxd.startListening { [weak self] udid in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self?.engine.deviceAppeared(udid) }
+        }
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.autoCheckUpdate() }
         Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.autoCheckUpdate() }

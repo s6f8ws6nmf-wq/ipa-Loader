@@ -69,6 +69,7 @@ struct Config: Codable {
         interval = try c.decodeIfPresent(RefreshInterval.self, forKey: .interval) ?? interval
         githubToken = try c.decodeIfPresent(String.self, forKey: .githubToken) ?? githubToken
         lastSuccess = try c.decodeIfPresent(Date.self, forKey: .lastSuccess)
+        deviceLastSuccess = try c.decodeIfPresent([String: Date].self, forKey: .deviceLastSuccess) ?? [:]
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? launchAtLogin
         loginItemConfigured = try c.decodeIfPresent(Bool.self, forKey: .loginItemConfigured) ?? loginItemConfigured
         iphoneInstallCommand = try c.decodeIfPresent(String.self, forKey: .iphoneInstallCommand) ?? iphoneInstallCommand
@@ -89,6 +90,8 @@ struct Config: Codable {
     var interval: RefreshInterval = .weekly
     var githubToken: String = ""
     var lastSuccess: Date?
+    /// Posledná úspešná obnova pre každé zariadenie (kľúč = id zariadenia)
+    var deviceLastSuccess: [String: Date] = [:]
     var launchAtLogin: Bool = true
     var loginItemConfigured: Bool = false
     var autoUpdate: Bool = true
