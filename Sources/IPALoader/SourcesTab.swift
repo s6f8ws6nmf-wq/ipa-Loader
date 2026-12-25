@@ -13,7 +13,7 @@ final class SourcesTab: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         (scroll, table) = UI.table(columns: [
             ("on", "Zap.", 44, false),
             ("url", "Odkaz", 380, true),
-            ("dev", "Zariadenia", 210, false),
+            ("dev", "Zariadenia", 240, false),
             ("del", "", 100, false)
         ])
         super.init()
@@ -21,7 +21,7 @@ final class SourcesTab: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         table.delegate = self
 
         let title = UI.label("Odkazy na repozitáre / aplikácie", bold: true)
-        let help = UI.wrapping("Podporované: priamy odkaz na .ipa, GitHub repozitár (berie sa najnovší release s .ipa) a JSON zdroj (AltStore / SideStore). V stĺpci Zariadenia vyber, kam sa má appka inštalovať.")
+        let help = UI.wrapping("Podporované: priamy odkaz na .ipa, GitHub repozitár (berie sa najnovší release s .ipa) a JSON zdroj (AltStore / SideStore). Zariadenie sa vyberie automaticky: appka pre Apple TV (tvOS) ide na Apple TV, appka pre iPhone (iOS) na iPhone/iPad. V stĺpci Zariadenia to môžeš zmeniť ručne.")
         urlField.target = self
         urlField.action = #selector(addSource)
         let add = UI.button("Pridať", self, #selector(addSource))
@@ -91,10 +91,15 @@ final class SourcesTab: NSObject, NSTableViewDataSource, NSTableViewDelegate {
 
     func numberOfRows(in tableView: NSTableView) -> Int { shownSources.count }
 
+    private func autoText(_ s: SourceLink) -> String {
+        let kinds = s.detected.map { $0 == "tvos" ? "Apple TV" : "iPhone/iPad" }
+        return kinds.isEmpty ? "Automaticky" : "Automaticky → " + Array(Set(kinds)).sorted().joined(separator: " + ")
+    }
+
     private func summary(_ s: SourceLink) -> String {
-        if s.deviceIDs.isEmpty { return "Všetky zariadenia" }
+        if s.deviceIDs.isEmpty { return autoText(s) }
         let names = shownDevices.filter { s.deviceIDs.contains($0.id) }.map { $0.name }
-        return names.isEmpty ? "Všetky zariadenia" : names.joined(separator: ", ")
+        return names.isEmpty ? autoText(s) : names.joined(separator: ", ")
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -112,7 +117,7 @@ final class SourcesTab: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             let p = NSPopUpButton(frame: .zero, pullsDown: true)
             p.identifier = NSUserInterfaceItemIdentifier(uuid: s.id)
             p.addItem(withTitle: summary(s))
-            let all = NSMenuItem(title: "Všetky zariadenia", action: nil, keyEquivalent: "")
+            let all = NSMenuItem(title: "Automaticky (podľa typu appky)", action: nil, keyEquivalent: "")
             all.representedObject = "all"
             all.state = s.deviceIDs.isEmpty ? .on : .off
             p.menu?.addItem(all)
@@ -126,7 +131,7 @@ final class SourcesTab: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             p.target = self
             p.action = #selector(pickDevice(_:))
             p.translatesAutoresizingMaskIntoConstraints = false
-            p.widthAnchor.constraint(equalToConstant: 196).isActive = true
+            p.widthAnchor.constraint(equalToConstant: 226).isActive = true
             return UI.cell(p)
         case "del":
             let b = UI.button("Odstrániť", self, #selector(remove(_:)))

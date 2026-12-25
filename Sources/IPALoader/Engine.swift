@@ -136,7 +136,7 @@ final class Engine {
                 online.append(d); append("? \(d.name): hľadanie nie je k dispozícii, skúšam priamu inštaláciu")
             } else if r.ids.contains(where: { $0.caseInsensitiveCompare(d.udid) == .orderedSame }) {
                 online.append(d); append("✓ \(d.name) je v sieti")
-            } else { append("✗ \(d.name) nie je v sieti (preskakujem)") }
+            } else { append("… \(d.name) teraz nie je v sieti – nainštalujem hneď, ako sa objaví (odomknutý alebo na nabíjačke)") }
         }
         guard !online.isEmpty else { append("Žiadne zariadenie nie je dostupné – obnovím ho hneď, ako sa pripojí (najneskôr o 15 min skúsim znova)."); return [] }
 
@@ -157,13 +157,25 @@ final class Engine {
         for item in items {
             setProgress("Sťahujem \(item.name)")
             let allowedIDs = cfg.sources.first(where: { $0.id == item.sourceID })?.deviceIDs ?? []
-            let wanted = allowedIDs.isEmpty ? online : online.filter { allowedIDs.contains($0.id) }
-            if wanted.isEmpty { continue }
+            // prázdny výber = automaticky: tvOS IPA → Apple TV, iOS IPA → iPhone/iPad
+            func targets(_ platform: String?) -> [Device] {
+                if !allowedIDs.isEmpty { return online.filter { allowedIDs.contains($0.id) } }
+                guard let k = IPAInfo.kind(for: platform) else { return online }
+                return online.filter { $0.kind == k }
+            }
+            let known = platformCache[item.name] ?? cfg.platformCache[item.name]
+            let pre = targets(known)
+            if pre.isEmpty { continue }
             guard var file = resolver.download(item) else {
                 append("✗ Sťahovanie \(item.name) zlyhalo"); failures += 1
-                wanted.forEach { failed.insert($0.id) }; continue
+                pre.forEach { failed.insert($0.id) }; continue
             }
-            append("Stiahnuté: \(item.name) \(item.version)")
+            let platform = IPAInfo.platform(of: file) ?? known
+            if let p = platform { rememberPlatform(p, item: item) }
+            let wanted = targets(platform)
+            let kindText = platform == "tvos" ? " (Apple TV)" : platform == "ios" ? " (iPhone/iPad)" : ""
+            append("Stiahnuté: \(item.name) \(item.version)\(kindText)")
+            if wanted.isEmpty { continue }
 
             if !cfg.signCommand.trimmingCharacters(in: .whitespaces).isEmpty {
                 let out = Store.cacheDir.appendingPathComponent("signed-" + file.lastPathComponent)
@@ -191,6 +203,22 @@ final class Engine {
         }
         append(failures == 0 ? "Hotovo." : "Hotovo, \(failures) chýb – zariadenia s chybou skúsim znova o 15 min alebo hneď po pripojení.")
         return online.map { $0.id }.filter { !failed.contains($0) }
+    }
+
+    /// Typy IPA zistené počas behu (kým sa zapíšu do nastavení na hlavnom vlákne)
+    private var platformCache: [String: String] = [:]
+
+    private func rememberPlatform(_ p: String, item: IPAItem) {
+        platformCache[item.name] = p
+        DispatchQueue.main.async {
+            var c = self.config
+            var changed = false
+            if c.platformCache[item.name] != p { c.platformCache[item.name] = p; changed = true }
+            if let i = c.sources.firstIndex(where: { $0.id == item.sourceID }), !c.sources[i].detected.contains(p) {
+                c.sources[i].detected.append(p); changed = true
+            }
+            if changed { self.config = c }
+        }
     }
 
     // MARK: zisťovanie zariadení

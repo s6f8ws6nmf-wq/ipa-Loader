@@ -15,9 +15,15 @@ enum Store {
     static var file: URL { dir.appendingPathComponent("config.json") }
 
     static func load() -> Config {
-        guard let data = try? Data(contentsOf: file),
-              let cfg = try? JSONDecoder().decode(Config.self, from: data) else { return Config() }
-        return cfg
+        guard let data = try? Data(contentsOf: file) else { return Config() }
+        do { return try JSONDecoder().decode(Config.self, from: data) }
+        catch {
+            // nikdy ticho nezahodiť nastavenia – poškodený súbor sa odloží bokom
+            let backup = dir.appendingPathComponent("config-poskodene-\(Int(Date().timeIntervalSince1970)).json")
+            try? FileManager.default.copyItem(at: file, to: backup)
+            NSLog("IPALoader: config.json sa nepodarilo načítať (\(error)), záloha: \(backup.path)")
+            return Config()
+        }
     }
 
     static func save(_ cfg: Config) {

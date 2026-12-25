@@ -31,8 +31,10 @@ struct SourceLink: Codable, Identifiable, Hashable {
     var id = UUID()
     var url: String
     var enabled = true
-    /// Na ktoré zariadenia sa má appka inštalovať. Prázdne = na všetky.
+    /// Na ktoré zariadenia sa má appka inštalovať. Prázdne = automaticky podľa typu IPA (tvOS → Apple TV, iOS → iPhone/iPad).
     var deviceIDs: [UUID] = []
+    /// Zistené typy IPA z tohto zdroja ("ios" / "tvos") – len na zobrazenie.
+    var detected: [String] = []
 
     init(url: String) { self.url = url }
     init(from decoder: Decoder) throws {
@@ -41,6 +43,7 @@ struct SourceLink: Codable, Identifiable, Hashable {
         url = try c.decode(String.self, forKey: .url)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         deviceIDs = try c.decodeIfPresent([UUID].self, forKey: .deviceIDs) ?? []
+        detected = (try? c.decodeIfPresent([String].self, forKey: .detected)) ?? []
     }
 }
 
@@ -69,7 +72,8 @@ struct Config: Codable {
         interval = try c.decodeIfPresent(RefreshInterval.self, forKey: .interval) ?? interval
         githubToken = try c.decodeIfPresent(String.self, forKey: .githubToken) ?? githubToken
         lastSuccess = try c.decodeIfPresent(Date.self, forKey: .lastSuccess)
-        deviceLastSuccess = try c.decodeIfPresent([String: Date].self, forKey: .deviceLastSuccess) ?? [:]
+        deviceLastSuccess = (try? c.decodeIfPresent([String: Date].self, forKey: .deviceLastSuccess)) ?? [:]
+        platformCache = (try? c.decodeIfPresent([String: String].self, forKey: .platformCache)) ?? [:]
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? launchAtLogin
         loginItemConfigured = try c.decodeIfPresent(Bool.self, forKey: .loginItemConfigured) ?? loginItemConfigured
         iphoneInstallCommand = try c.decodeIfPresent(String.self, forKey: .iphoneInstallCommand) ?? iphoneInstallCommand
@@ -92,6 +96,8 @@ struct Config: Codable {
     var lastSuccess: Date?
     /// Posledná úspešná obnova pre každé zariadenie (kľúč = id zariadenia)
     var deviceLastSuccess: [String: Date] = [:]
+    /// Zistený typ IPA podľa názvu appky ("ios" / "tvos")
+    var platformCache: [String: String] = [:]
     var launchAtLogin: Bool = true
     var loginItemConfigured: Bool = false
     var autoUpdate: Bool = true

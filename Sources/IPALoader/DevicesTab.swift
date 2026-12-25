@@ -13,13 +13,18 @@ final class DevicesTab: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     private let scroll: NSScrollView
     private var shown: [Device] = []
     private var found: [String] = []
+    /// UDID (veľkými) → Wi‑Fi? pre zariadenia, ktoré Mac práve vidí
+    private var present: [String: Bool] = [:]
+    private var presenceTimer: Timer?
+    private var checking = false
 
     override init() {
         (scroll, table) = UI.table(columns: [
             ("on", "Zap.", 44, false),
             ("kind", "Typ", 110, false),
             ("name", "Názov", 160, false),
-            ("udid", "UDID", 300, true),
+            ("udid", "UDID", 260, true),
+            ("state", "Stav", 150, false),
             ("del", "", 100, false)
         ])
         super.init()
@@ -43,7 +48,7 @@ final class DevicesTab: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         let searchRow = UI.row([searchButton, foundPopup])
 
         let title = UI.label("Zariadenia", bold: true)
-        let help = UI.wrapping("iPhone spáruj raz káblom (na iPhone ťukni „Dôverovať“) a vo Finderi pri iPhone zapni „Zobraziť tento iPhone pri pripojení cez Wi‑Fi“. Mac a iPhone musia byť v rovnakej sieti. Apple TV sa nájde rovnako, ak je s Macom spárovaná. Žiadne ďalšie nástroje netreba.")
+        let help = UI.wrapping("iPhone spáruj raz káblom (na iPhone ťukni „Dôverovať“) a vo Finderi pri iPhone zapni „Zobraziť tento iPhone pri pripojení cez Wi‑Fi“. Mac a iPhone musia byť v rovnakej sieti. Zariadenie stačí pridať raz – cez Wi‑Fi je viditeľné, keď je odomknuté alebo na nabíjačke; vtedy sa obnoví samo. Apple TV sa nájde rovnako, ak je s Macom spárovaná. Žiadne ďalšie nástroje netreba.")
         let header = UI.column([title, help, inputRow, searchRow, message], spacing: 8)
         UI.fullWidth([help, inputRow, message], in: header)
         view.addSubview(header); view.addSubview(scroll)
@@ -57,6 +62,22 @@ final class DevicesTab: NSObject, NSTableViewDataSource, NSTableViewDelegate {
             scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16)
         ])
         refresh()
+        presenceTimer = Timer.scheduledTimer(withTimeInterval: 8, repeats: true) { [weak self] _ in self?.updatePresence() }
+    }
+
+    /// Živý stav: či Mac zariadenie práve vidí (kontroluje sa len pri otvorenom okne).
+    func updatePresence() {
+        guard !checking, view.window?.isVisible == true else { return }
+        checking = true
+        DispatchQueue.global().async {
+            let r = Usbmuxd.listDevices()
+            var map: [String: Bool] = [:]
+            for f in r.devices { map[f.udid.uppercased()] = (map[f.udid.uppercased()] ?? true) && f.wifi }
+            DispatchQueue.main.async {
+                self.checking = false
+                if map != self.present { self.present = map; self.table.reloadData() }
+            }
+        }
     }
 
     private var selectedKind: DeviceKind {
@@ -144,6 +165,13 @@ final class DevicesTab: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         case "kind": return UI.cellLabel(d.kind.title)
         case "name": return UI.cellLabel(d.name)
         case "udid": return UI.cellLabel(d.udid, secondary: true)
+        case "state":
+            if let wifi = present[d.udid.uppercased()] {
+                let l = UI.cellLabel(wifi ? "● v sieti (Wi‑Fi)" : "● pripojené (USB)")
+                if let t = l.subviews.compactMap({ $0 as? NSTextField }).first { t.textColor = .systemGreen }
+                return l
+            }
+            return UI.cellLabel("○ teraz nedostupné", secondary: true)
         case "del":
             let b = UI.button("Odstrániť", self, #selector(remove(_:)))
             b.identifier = NSUserInterfaceItemIdentifier(uuid: d.id)
