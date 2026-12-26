@@ -43,23 +43,28 @@ final class Resolver {
     }
 
     private func githubReleases(owner: String, repo: String) -> (items: [IPAItem], error: String?) {
-        guard let api = URL(string: "https://api.github.com/repos/\(owner)/\(repo)/releases?per_page=10"),
+        guard let api = URL(string: "https://api.github.com/repos/\(owner)/\(repo)/releases?per_page=100"),
               let data = fetch(api, accept: "application/vnd.github+json"),
               let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
             return ([], "GitHub \(owner)/\(repo): nepodarilo sa načítať releases (limit API? doplň token v nastaveniach)")
         }
-        // najnovší release (vrátane pre-release/nightly), ktorý obsahuje .ipa
-        for rel in arr {
-            let assets = (rel["assets"] as? [[String: Any]]) ?? []
+        // vždy tá najnovšia: release, ktorého .ipa bola nahraná naposledy (poradie v zozname ani dátum releasu to neurčujú –
+        // napr. priebežne prepisovaný release „ios“ je v zozname až na konci). Rozpracované (draft) sa neberú.
+        var best: [IPAItem] = []
+        var newest = ""
+        for rel in arr where (rel["draft"] as? Bool) != true {
             var found: [IPAItem] = []
-            for a in assets {
+            var date = ""
+            for a in (rel["assets"] as? [[String: Any]]) ?? [] {
                 guard let name = a["name"] as? String, name.lowercased().hasSuffix(".ipa"),
                       let s = a["browser_download_url"] as? String, let u = URL(string: s) else { continue }
                 found.append(IPAItem(name: (name as NSString).deletingPathExtension, url: u,
                                      version: (rel["tag_name"] as? String) ?? ""))
+                date = max(date, (a["updated_at"] as? String) ?? "")          // ISO 8601 – porovnáva sa ako text
             }
-            if !found.isEmpty { return (found, nil) }
+            if !found.isEmpty && (best.isEmpty || date > newest) { best = found; newest = date }
         }
+        if !best.isEmpty { return (best, nil) }
         return ([], "GitHub \(owner)/\(repo): v releases nie je žiadne .ipa")
     }
 
