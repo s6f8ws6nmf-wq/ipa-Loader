@@ -154,6 +154,9 @@ final class Engine {
         // 3) stiahnuť a nainštalovať vždy znova (aj bez nového buildu)
         var failures = 0
         var failed = Set<UUID>()
+        workingAnisette = nil
+        anisetteDead = false
+        configuredAnisette = cfg.anisetteURL
         for item in items {
             setProgress("Sťahujem \(item.name)")
             let allowedIDs = cfg.sources.first(where: { $0.id == item.sourceID })?.deviceIDs ?? []
@@ -190,11 +193,15 @@ final class Engine {
                 setProgress("Inštalujem \(item.name) → \(d.name)")
                 let tpl = d.kind == .iPhone ? cfg.iphoneInstallCommand : cfg.appleTVInstallCommand
                 let cmd = Shell.fill(tpl, values: ["udid": d.udid, "ipa": file.path, "name": item.name])
-                let r = Shell.run(cmd, timeout: 300)
+                var r = Shell.run(anisettePrefix() + cmd, timeout: 300)
+                if r.status != 0, r.output.contains("Anisette error") || r.output.contains("anisette") && r.output.contains("decoding") {
+                    r = retryWithOtherAnisette(cmd, failed: r)
+                }
                 if r.status == 0 { append("✓ \(item.name) → \(d.name)") }
                 else {
                     var why = Engine.errorText(r.output)
-                    if r.output.contains("No account selected") { why = "nie si prihlásený Apple ID – prihlás sa v Nastaveniach (Podpisovanie cez Apple ID)." }
+                    if r.output.contains("Anisette error") { why = "anisette server (pomocný server pre prihlásenie k Applu) neodpovedá. Skúsim znova neskôr; server sa dá zmeniť v Nastaveniach." }
+                    else if r.output.contains("No account selected") { why = "nie si prihlásený Apple ID – prihlás sa v Nastaveniach (Podpisovanie cez Apple ID)." }
                     else if r.status == 15 || r.output.contains("socket io failed") || r.output.contains("Device ID") { why = "spojenie so zariadením sa prerušilo (iPhone zamknutý alebo mimo Wi‑Fi). Skúsim znova, keď sa objaví." }
                     else if r.output.range(of: "(status|HTTP|code)[^0-9]{0,4}503", options: .regularExpression) != nil { why += "  → Server Applu vrátil 503 (skús iný anisette server v Nastaveniach)." }
                     append("✗ \(item.name) → \(d.name): \(why)"); failures += 1; failed.insert(d.id)
@@ -203,6 +210,38 @@ final class Engine {
         }
         append(failures == 0 ? "Hotovo." : "Hotovo, \(failures) chýb – zariadenia s chybou skúsim znova o 15 min alebo hneď po pripojení.")
         return online.map { $0.id }.filter { !failed.contains($0) }
+    }
+
+    /// Anisette server, ktorý v tomto behu naozaj funguje (ak bolo treba prepnúť)
+    private var workingAnisette: String?
+    private var anisetteDead = false
+    private var configuredAnisette = ""
+
+    private func anisettePrefix() -> String {
+        guard let u = workingAnisette else { return "" }
+        return "export PLUME_ANISETTE_URL=\(Shell.quote(u)); "
+    }
+
+    /// Nastavený anisette server nefunguje – vyskúšaj ďalšie a zapamätaj si ten, ktorý ide.
+    private func retryWithOtherAnisette(_ cmd: String, failed: (status: Int32, output: String)) -> (status: Int32, output: String) {
+        if anisetteDead { return failed }
+        let current = workingAnisette ?? configuredAnisette
+        append("⚠︎ Anisette server \(current) nefunguje, skúšam iné…")
+        var last = failed
+        for server in AnisetteServers.candidates(current: current).dropFirst().prefix(8) {
+            setProgress("Skúšam anisette server \(server)")
+            let r = Shell.run("export PLUME_ANISETTE_URL=\(Shell.quote(server)); " + cmd, timeout: 300)
+            last = r
+            if r.status == 0 || !r.output.contains("Anisette error") {
+                workingAnisette = server
+                append("✓ Funguje anisette server \(server) – odteraz ho používam.")
+                DispatchQueue.main.async { self.config.anisetteURL = server }
+                return r
+            }
+        }
+        anisetteDead = true
+        append("✗ Žiadny anisette server teraz neodpovedá – skúsim znova neskôr.")
+        return last
     }
 
     /// Typy IPA zistené počas behu (kým sa zapíšu do nastavení na hlavnom vlákne)
